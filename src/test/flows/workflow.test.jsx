@@ -16,7 +16,7 @@ describe('RFQ workflow indicator', () => {
       'GET /api/suppliers/7/rfqs/': { json: { rfqs: [supplierRfq] } },
     })
     const { user } = renderAt('/supplier')
-    await user.click(screen.getAllByRole('button', { name: /^rfqs$/i })[0])
+    await user.click(screen.getAllByRole('button', { name: /^rfqs/i })[0])
     await user.click(await screen.findByRole('button', { name: /view rfq rfq-2026-001/i }))
 
     const stepper = screen.getByRole('list', { name: /your progress on rfq-2026-001/i })

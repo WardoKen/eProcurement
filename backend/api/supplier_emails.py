@@ -1,8 +1,8 @@
 """Emails about a supplier's profile changes and their BAC review.
 
 * ``send_changes_submitted`` - to the supplier, when their own change (a
-  category change or a document resubmission) sent the account to Pending
-  Review: what was submitted, and that opportunities pause until approval.
+  profile or category change, or a document resubmission) sent the account
+  to Pending Review: what was submitted, and that opportunities pause until approval.
 * ``notify_bac_of_changes`` - to every active BAC admin account with an email
   address, so the review is not missed.
 * ``send_changes_approved`` - to the supplier, when the BAC approves an

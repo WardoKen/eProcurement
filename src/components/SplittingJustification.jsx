@@ -148,3 +148,58 @@ export function SplittingReviewNote({ review }) {
     </div>
   )
 }
+
+const prList = (entries) => entries.map((entry) => entry.pr_no).join(', ')
+
+/**
+ * The possible-splitting marker on the RFQ Management screen
+ * (``splitting_flag`` from /api/rfqs/responses/):
+ *   kind 'flagged' - this RFQ was issued despite the warning, with a BAC justification;
+ *   kind 'linked'  - an earlier PR counted toward a later RFQ's flag.
+ * Pass `count` instead of `flag` for a group (PR or category) summary.
+ */
+export function SplittingFlagBadge({ flag, count }) {
+  if (count !== undefined) {
+    if (!count) return null
+    return (
+      <span className="splitting-flag">
+        <AlertTriangle size={12} aria-hidden="true" />
+        Possible splitting{count > 1 ? ` · ${count} RFQs` : ''}
+      </span>
+    )
+  }
+  if (!flag) return null
+  if (flag.kind === 'linked') {
+    return (
+      <span className="splitting-flag is-linked" title={`Counted toward the possible-splitting flag on ${prList(flag.flagged_by)}`}>
+        <AlertTriangle size={12} aria-hidden="true" />
+        Linked to {prList(flag.flagged_by)}
+      </span>
+    )
+  }
+  const others = flag.related_pr_nos || []
+  return (
+    <span
+      className="splitting-flag"
+      title={`Combined with ${others.join(', ') || 'other PRs'}: ${peso(flag.combined_total)}, above the ${peso(flag.ceiling)} ceiling. Issued with a BAC justification.`}
+    >
+      <AlertTriangle size={12} aria-hidden="true" />
+      Possible splitting
+    </span>
+  )
+}
+
+/** On the RFQ record: this PR counted toward another RFQ's flag. */
+export function SplittingLinkedNote({ flag }) {
+  if (flag?.kind !== 'linked') return null
+  return (
+    <div className="alert alert-warning splitting-review">
+      <strong>Part of a possible contract splitting.</strong>
+      <p>
+        This Purchase Request was counted when {prList(flag.flagged_by)}{' '}
+        {flag.flagged_by.length === 1 ? 'was' : 'were'} flagged for possible contract splitting
+        (same office and category, combined amount above the ceiling). Open {flag.flagged_by.length === 1 ? 'that RFQ' : 'those RFQs'} to read the BAC's justification.
+      </p>
+    </div>
+  )
+}

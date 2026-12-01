@@ -18,6 +18,12 @@ class User(models.Model):
     email = models.EmailField(blank=True)
     unit_office = models.CharField(max_length=255, blank=True)
     role = models.ForeignKey(Role, on_delete=models.PROTECT)
+    # The supplier a supplier-role login acts for. Set at registration (or the
+    # first login of an older account), so editing the supplier's email or
+    # contact person never unlinks the account. Supplier is declared below.
+    supplier = models.ForeignKey(
+        'Supplier', on_delete=models.SET_NULL, null=True, blank=True, related_name='login_accounts',
+    )
     is_active = models.BooleanField(default=True)
     last_login = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -333,6 +339,27 @@ class PRNotificationSettings(models.Model):
 
     def __str__(self):
         return f"PR Notification Settings ({self.key})"
+
+
+class BACNotificationSettings(models.Model):
+    """Which activities email the BAC Secretariat (single row, key='global').
+
+    Recipients are every active ``admin`` account with an email address.
+    ``enabled`` is the master switch; each ``notify_*`` flag gates one kind
+    of alert. All on by default.
+    """
+
+    key = models.CharField(max_length=20, primary_key=True, default='global')
+    enabled = models.BooleanField(default=True)
+    notify_new_pr = models.BooleanField(default=True)
+    notify_new_supplier = models.BooleanField(default=True)
+    notify_supplier_changes = models.BooleanField(default=True)
+    notify_quotation_submitted = models.BooleanField(default=True)
+    notify_completed_rfq = models.BooleanField(default=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return f"BAC Notification Settings ({self.key})"
 
 
 class PurchaseRequestItem(models.Model):

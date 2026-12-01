@@ -11,7 +11,7 @@ import json
 
 from django.test import TestCase
 
-from api.models import Category, SupplierCategory
+from api.models import Category, SupplierCategory, SupplierChangeLog
 from api.tests.test_authorization import _login_as
 from api.tests.test_category_grouped_matching import make_eligible_supplier
 
@@ -53,15 +53,24 @@ class SupplierProfileLockTests(TestCase):
         self.assertEqual(self.supplier.contact_person, 'Rep')
 
     def test_approved_supplier_may_resend_unchanged_locked_values(self):
-        # TIN punctuation and surrounding whitespace are not a change.
+        # TIN punctuation and surrounding whitespace are not a change, so the
+        # save is accepted and the account stays approved.
         response = self._patch(
             company_name=' Acme Supplies ', tin='123456789000', business_type='Others',
-            contact_person='New Rep',
+            contact_person=f' {self.supplier.contact_person} ',
         )
         self.assertEqual(response.status_code, 200)
         self.supplier.refresh_from_db()
-        self.assertEqual(self.supplier.contact_person, 'New Rep')
         self.assertEqual(self.supplier.status, 'Approved')
+
+    def test_any_profile_field_change_goes_back_to_review(self):
+        response = self._patch(contact_person='New Rep')
+        self.assertEqual(response.status_code, 200)
+        self.supplier.refresh_from_db()
+        self.assertEqual(self.supplier.contact_person, 'New Rep')
+        self.assertEqual(self.supplier.status, 'Pending Review')
+        status_row = SupplierChangeLog.objects.get(supplier=self.supplier, field_name='status')
+        self.assertEqual(status_row.note, 'Profile changes sent the account back for BAC review.')
 
     def test_supplier_not_yet_approved_can_still_fix_identity_fields(self):
         self._set_status('Pending Review')
@@ -86,7 +95,7 @@ class SupplierProfileLockTests(TestCase):
         self.assertEqual(opportunities['opportunities'], [])
 
     def test_resending_the_same_categories_keeps_approval(self):
-        response = self._patch(category_ids=[self.office.id], contact_person='New Rep')
+        response = self._patch(category_ids=[self.office.id])
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()['supplier']['status'], 'Approved')
 

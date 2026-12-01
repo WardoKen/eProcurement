@@ -71,7 +71,15 @@
 .rfq-supplier-card-body strong { color: var(--ink-2); font-weight: 550; }
 .rfq-supplier-card .form-actions { grid-area: actions; margin: 0; }
 
-.rfq-respond-steps, .rfq-workflow-steps { display: grid; gap: var(--s-2); margin: 0; padding-left: var(--s-5); }
+.rfq-workflow-steps { display: grid; gap: var(--s-2); margin: 0; padding-left: var(--s-5); }
+/* Each step: its name above its description, then the step's action (the
+   download button). The list keeps its own numbers, so the names carry none. */
+.rfq-workflow-steps { gap: var(--s-3); margin: var(--s-2) 0 var(--s-5); }
+.rfq-workflow-steps > li { padding-left: var(--s-1); }
+.rfq-workflow-steps > li > div { display: grid; gap: 2px; }
+.rfq-workflow-steps > li > div > strong { color: var(--ink); font-weight: 700; }
+.rfq-workflow-steps > li > div > span { color: var(--ink-2); }
+.rfq-workflow-steps > li > a { display: inline-flex; margin-top: var(--s-2); }
 .rfq-upload-area { padding: var(--s-5); border: 2px dashed var(--input-line); border-radius: var(--radius-control); background: var(--sunk); }
 .rfq-response-confirmed { padding: var(--s-4) var(--s-5); border-left: 4px solid var(--jade); background: var(--jade-wash); }
 .rfq-response-confirmed-title { font-weight: 750; }

@@ -49,7 +49,7 @@ class SupplierChangeLogTests(TestCase):
         # contact_person and email change; the unchanged address is not logged.
         self._patch(contact_person='New Rep', email='new@acme.ph', business_address=self.supplier.business_address)
 
-        log = self._log()
+        log = [row for row in self._log() if row['event_type'] == SupplierChangeLog.EVENT_FIELD_EDIT]
         self.assertEqual({(row['field_name'], row['old_value'], row['new_value']) for row in log}, {
             ('contact_person', 'Rep', 'New Rep'),
             ('email', 'acme@example.com', 'new@acme.ph'),
@@ -125,7 +125,7 @@ class SupplierChangeLogTests(TestCase):
     def test_log_is_append_only_but_goes_with_a_deleted_supplier(self):
         self._as_supplier()
         self._patch(contact_person='New Rep')
-        row = SupplierChangeLog.objects.get()
+        row = SupplierChangeLog.objects.get(field_name='contact_person')
         row.note = 'tampered'
         with self.assertRaises(PermissionError):
             row.save()
@@ -136,3 +136,70 @@ class SupplierChangeLogTests(TestCase):
 
         Supplier.objects.filter(id=self.supplier.id).delete()
         self.assertFalse(SupplierChangeLog.objects.exists())
+
+
+class SupplierListNewChangesTests(TestCase):
+    """The Suppliers list shows how many of the supplier's own saves the BAC
+    has not decided on yet - the same count as the review's Change Log."""
+
+    setUp = SupplierChangeLogTests.setUp
+    _as_supplier = SupplierChangeLogTests._as_supplier
+    _as_admin = SupplierChangeLogTests._as_admin
+    _patch = SupplierChangeLogTests._patch
+
+    def _list_row(self):
+        self._as_admin()
+        rows = self.client.get('/api/suppliers/').json()
+        return next(row for row in rows if row['id'] == self.supplier.id)
+
+    def test_counts_saves_since_the_last_bac_decision(self):
+        self.assertEqual(self._list_row()['new_change_count'], 0)
+        self.assertIsNone(self._list_row()['last_change_at'])
+
+        self._as_supplier()
+        self._patch(contact_person='New Rep', email='new@acme.ph')  # one save, two fields
+        self._patch(contact_phone='+63 917 555 0101')
+
+        row = self._list_row()
+        self.assertEqual(row['new_change_count'], 2)
+        self.assertIsNotNone(row['last_change_at'])
+
+    def test_a_bac_decision_clears_the_count(self):
+        self.supplier.status = 'Pending Review'
+        self.supplier.save(update_fields=['status'])
+        self._as_supplier()
+        self._patch(contact_person='New Rep')
+        self.assertEqual(self._list_row()['new_change_count'], 1)
+        self._as_admin()
+        self.client.patch(
+            f'/api/suppliers/{self.supplier.id}/status/',
+            data=json.dumps({'status': 'Approved'}), content_type='application/json',
+        )
+        self.assertEqual(self._list_row()['new_change_count'], 0)
+
+
+class SupplierListOrderTests(TestCase):
+    """Suppliers waiting on the BAC come first in the list, latest activity first."""
+
+    def test_needs_attention_first_then_newest(self):
+        from datetime import timedelta
+        from django.utils import timezone
+
+        _login_as(self.client, 'admin')
+        old_approved = make_eligible_supplier('Old Approved')
+        changed = make_eligible_supplier('Changed Approved')  # approved, then a change the BAC has not seen
+        pending = Supplier.objects.create(company_name='New Pending', email='new@example.com', status='Pending Review')
+        newest_approved = make_eligible_supplier('Newest Approved')
+        base = timezone.now() - timedelta(days=10)
+        for offset, supplier in enumerate([old_approved, changed, pending, newest_approved]):
+            Supplier.objects.filter(id=supplier.id).update(created_at=base + timedelta(days=offset))
+        SupplierChangeLog.objects.create(
+            supplier=changed, event_type=SupplierChangeLog.EVENT_FIELD_EDIT, field_name='contact_phone',
+            old_value='1', new_value='2', changed_by_role='supplier', changed_at=timezone.now(),
+        )
+
+        rows = self.client.get('/api/suppliers/').json()
+        self.assertEqual(
+            [(row['company_name'], row['needs_attention']) for row in rows],
+            [('Changed Approved', True), ('New Pending', True), ('Newest Approved', False), ('Old Approved', False)],
+        )

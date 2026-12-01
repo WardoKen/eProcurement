@@ -1346,3 +1346,9 @@ tr.is-added-item > td { background: var(--jade-wash); }
 .pl-station.is-route:last-child .pl-dot { border-color: var(--marigold); background: var(--marigold); }
 .pipeline-line.is-explain .pl-name { font-size: 15px; font-weight: 700; }
 .pipeline-line.is-explain .pl-note { max-width: 24ch; margin-top: 4px; font-size: 13px; line-height: 1.45; }
+.splitting-flag {
+  display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border: 1px solid transparent; border-radius: 999px;
+  background: var(--marigold-wash); color: var(--marigold-ink); font-size: 12px; font-weight: 650; line-height: 1.4; white-space: nowrap;
+}
+.splitting-flag.is-linked { border-color: var(--marigold); background: transparent; }
+.rfq-mgmt-supplier-cell { display: grid; justify-items: start; gap: 4px; }

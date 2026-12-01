@@ -31,6 +31,24 @@ async function confirmDecision(user) {
 }
 
 describe('supplier verification', () => {
+  it('marks suppliers with profile changes the BAC has not reviewed in the list', async () => {
+    signIn(adminUser)
+    installApi({
+      ...routes,
+      'GET /api/suppliers/': { json: [
+        { ...supplierRow, status: 'Approved', new_change_count: 2, last_change_at: '2026-12-01T10:00:00Z' },
+        { ...supplierRow, id: 8, company_name: 'Beta Trading', new_change_count: 0 },
+      ] },
+    })
+    const { user } = renderAt('/admin')
+    await user.click(screen.getAllByRole('button', { name: /^suppliers/i })[0])
+
+    const acme = (await screen.findByText('Acme Supplies, Inc.', { selector: '.supplier-name' })).closest('[role="listitem"]')
+    expect(within(acme).getByText('2 new changes')).toBeInTheDocument()
+    const beta = screen.getByText('Beta Trading', { selector: '.supplier-name' }).closest('[role="listitem"]')
+    expect(within(beta).queryByText(/new change/)).not.toBeInTheDocument()
+  })
+
   it('approve sends status, remarks and per-document decisions', async () => {
     signIn(adminUser)
     const api = installApi(routes)

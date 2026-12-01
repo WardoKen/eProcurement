@@ -239,6 +239,8 @@ class SupplierAdminReviewTests(TestCase):
         self.assertTrue(User.objects.filter(username='supplierdemo', role=role).exists())
         supplier = Supplier.objects.get(email='jane@example.com')
         self.assertTrue(SupplierCategory.objects.filter(supplier=supplier, category=category).exists())
+        # The login is linked to its supplier from the start.
+        self.assertEqual(User.objects.get(username='supplierdemo').supplier_id, supplier.id)
 
     def _register_supplier(self, *, username, email, company='Acme Supply', password='Supplier123!'):
         Role.objects.get_or_create(name='supplier')

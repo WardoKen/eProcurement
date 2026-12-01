@@ -58,6 +58,6 @@ describe('app shell', () => {
     installApi({ 'GET /api/suppliers/7/dashboard/': { json: {} }, 'GET /api/suppliers/7/opportunities/': { json: { opportunities: [] } } })
     renderAt('/supplier')
 
-    expect(screen.getByRole('button', { name: /^rfqs$/i })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /^rfqs/i })).toBeInTheDocument()
   })
 })

@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom'
 import { ArrowRight, ChevronRight, FileText } from 'lucide-react'
+import { BUSINESS_TYPE_DOCUMENT_RULE, SUPPLIER_REQUIRED_DOCUMENTS } from '../lib/supplierDocuments'
 
 // Public walkthrough of the procurement workflow, opened from the home page's
 // "View the process" link. Static content only: the stages and status names
@@ -85,12 +86,8 @@ const STAGES = [
 ]
 
 const REQUIREMENTS = [
-  'DTI / SEC Registration',
-  'Business Permit',
-  'BIR Form 2303',
-  'Tax Clearance',
-  'PhilGEPS Certificate',
-  'CDA Certificate (if applicable)',
+  ...SUPPLIER_REQUIRED_DOCUMENTS.map((doc) => doc.label),
+  `Plus one by business type: ${BUSINESS_TYPE_DOCUMENT_RULE}`,
 ]
 
 const stageNumber = (index) => String(index + 1).padStart(2, '0')

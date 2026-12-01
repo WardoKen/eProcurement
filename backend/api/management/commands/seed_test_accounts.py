@@ -4,16 +4,15 @@
 
 Each account has a fixed test password (see TEST_ACCOUNTS.md). Re-running
 resets the passwords and reactivates the accounts; nothing else about
-existing records changes. The supplier account is linked to a Supplier the
-same way login links one (the supplier's email contains the username, or its
-contact person equals the account's full name). If no supplier links yet, an
-approved demo supplier with verified documents is created so the portal is
-usable.
+existing records changes. The supplier account keeps its linked Supplier
+(``User.supplier``); an unlinked one is linked to the supplier whose email
+contains the username, or whose contact person equals the account's full
+name. If none matches, an approved demo supplier with verified documents is
+created and linked so the portal is usable.
 
 The supplier account used to be called ``emailtest``. If that account exists
 and ``suppliertest`` does not, it is renamed in place (and its password reset
-like the others), keeping its supplier link: its full name, which login
-matches, is unchanged.
+like the others), keeping its supplier link.
 
 Refuses to run when DEBUG is off, so these weak passwords never reach a
 production database by accident.
@@ -81,10 +80,15 @@ class Command(BaseCommand):
         self.stdout.write(self.style.SUCCESS('Test accounts ready. Passwords are listed in TEST_ACCOUNTS.md.'))
 
     def _ensure_supplier(self, user):
-        supplier = Supplier.objects.filter(email__icontains=user.username).order_by('-created_at').first()
+        supplier = user.supplier
+        if supplier is None:
+            supplier = Supplier.objects.filter(email__icontains=user.username).order_by('-created_at').first()
         if supplier is None and user.full_name:
             supplier = Supplier.objects.filter(contact_person__iexact=user.full_name.strip()).order_by('-created_at').first()
         if supplier is not None:
+            if user.supplier_id != supplier.id:
+                user.supplier = supplier
+                user.save(update_fields=['supplier'])
             self.stdout.write(f'  linked to supplier #{supplier.id} {supplier.company_name} ({supplier.status})')
             return
 
@@ -110,4 +114,6 @@ class Command(BaseCommand):
                 supplier=supplier, doc_type=key, filename=DEMO_DOCUMENT_FILE,
                 original_name=f'{key}.pdf', verification_status='Verified',
             )
+        user.supplier = supplier
+        user.save(update_fields=['supplier'])
         self.stdout.write(f'  created approved supplier #{supplier.id} {supplier.company_name}')

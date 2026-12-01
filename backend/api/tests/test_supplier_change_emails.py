@@ -74,10 +74,11 @@ class SupplierChangeEmailTests(TestCase):
         self.assertIn('Categories: Added: Janitorial Supplies', to_bac.body)
 
     def test_save_that_does_not_trigger_review_sends_nothing(self):
+        # Saving the profile without a real change keeps the account approved.
         self._as_supplier()
         response = self.client.patch(
             f'/api/suppliers/{self.supplier.id}/profile/',
-            data=json.dumps({'contact_person': 'New Rep'}), content_type='application/json',
+            data=json.dumps({'contact_person': self.supplier.contact_person}), content_type='application/json',
         )
         self.assertIsNone(response.json()['review_email_sent'])
         self.assertEqual(mail.outbox, [])

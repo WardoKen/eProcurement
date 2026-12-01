@@ -41,6 +41,7 @@ import {
   FilePen,
   Store,
   UserCog,
+  CircleUser,
 } from 'lucide-react'
 import DragDropUpload, {
   SignatureValidationPanel,
@@ -53,6 +54,7 @@ import { ChangeHistoryModal, EditedBySummary, FieldValue, ViewChangesButton } fr
 import { prChangeKey, usePrChanges } from './lib/prChanges'
 import SupplierRegistration from './components/SupplierRegistration'
 import ProcessGuide from './components/ProcessGuide'
+import { BUSINESS_TYPE_DOCUMENT_RULE, MAX_OTHER_ELIGIBILITY_FILES, SUPPLIER_REQUIRED_DOCUMENTS } from './lib/supplierDocuments'
 import PhoneField from './components/ui/PhoneField'
 import GroupedDigitsInput from './components/ui/GroupedDigitsInput'
 import { DEFAULT_PHONE_COUNTRY, findPhoneCountry, formatPhoneNumber, isValidPhoneNumber, parsePhoneInput } from './lib/phone'
@@ -70,8 +72,10 @@ import Modal from './components/ui/Modal'
 import ConfirmDialog from './components/ui/ConfirmDialog'
 import useConfirm from './components/ui/useConfirm'
 import SupplierChangeLog from './components/SupplierChangeLog'
+import BacNotificationSettings from './components/BacNotificationSettings'
+import AccountProfile from './components/AccountProfile'
 import PRPosting from './components/PRPosting'
-import { SPLITTING_CODE, SplittingJustificationDialog, SplittingReviewNote } from './components/SplittingJustification'
+import { SPLITTING_CODE, SplittingFlagBadge, SplittingJustificationDialog, SplittingLinkedNote, SplittingReviewNote } from './components/SplittingJustification'
 import { useToast } from './components/ui/toast-context'
 import { FieldError, RequiredLegend, RequiredMark } from './components/ui/FormParts'
 import KpiTile from './components/ui/KpiTile'
@@ -662,7 +666,7 @@ const FAQ = () => (
 
           <details className="faq-item">
             <summary><strong>What documents are required for supplier registration?</strong></summary>
-            <p>Required: Mayor's Permit, Business Permit, PhilGEPS Registration, BIR Certificate of Registration (Form 2303), and Tax Clearance, plus the registration that matches your business type - DTI for a sole proprietorship, SEC for a corporation or partnership, or CDA for a cooperative. You may also attach up to 10 other eligibility documents. Each file must be a PDF, JPG, JPEG, or PNG of up to 10 MB, and all documents must be valid and current.</p>
+            <p>Required: {SUPPLIER_REQUIRED_DOCUMENTS.map((doc) => doc.label).join(', ')}, plus the registration that matches your business type: {BUSINESS_TYPE_DOCUMENT_RULE}. You may also attach up to {MAX_OTHER_ELIGIBILITY_FILES} other eligibility documents. Each file must be a PDF, JPG, JPEG, or PNG of up to 10 MB, and all documents must be valid and current.</p>
           </details>
 
           <details className="faq-item">
@@ -2397,6 +2401,7 @@ const RFQ_MGMT_FILTERS = [
   ['all', 'All'],
   ['awaiting', 'Awaiting Response'],
   ['received', 'Responses Received'],
+  ['splitting', 'Possible Splitting'],
 ]
 
 const RFQ_MGMT_SORTS = [
@@ -2496,6 +2501,7 @@ const PRResponsesView = ({ group, onBack, onOpenRfq, onView, onExport, exporting
                 <h4>{rfq.supplier.company_name}</h4>
                 <p className="supplier-subtext">{rfq.rfq_no}</p>
                 <span className="rfq-resp-indicator received"><StatusGlyph kind="received" /> Response Received</span>
+                {' '}<SplittingFlagBadge flag={rfq.splitting_flag} />
                 {rfq.submitted_at && <p className="supplier-subtext">Submitted: {new Date(rfq.submitted_at).toLocaleString()}</p>}
               </div>
               <div className="rfq-mgmt-row-actions">
@@ -2518,6 +2524,7 @@ const PRResponsesView = ({ group, onBack, onOpenRfq, onView, onExport, exporting
                   <h4>{rfq.supplier.company_name}</h4>
                   <p className="supplier-subtext">{rfq.rfq_no}</p>
                   <span className="rfq-resp-indicator awaiting"><StatusGlyph kind="awaiting" /> Awaiting Response</span>
+                  {' '}<SplittingFlagBadge flag={rfq.splitting_flag} />
                 </div>
                 <div className="rfq-mgmt-row-actions">
                   {rfq.generated_pdf_url && (
@@ -2571,6 +2578,7 @@ const RFQDetailView = ({ group, rfq, onBack, onView }) => {
           <div><strong>ABC: </strong><span>{rfq.abc || '—'}</span></div>
         </div>
         <SplittingReviewNote review={rfq.splitting_review} />
+        <SplittingLinkedNote flag={rfq.splitting_flag} />
       </div>
 
       <div className="card rfq-review-card">
@@ -2937,7 +2945,9 @@ const AdminRFQManagement = ({ apiBaseUrl }) => {
           <div className="empty-state">
             <FileText size={48} />
             <h3>No RFQs found</h3>
-            <p>{search || filter !== 'all' || sentRange.from || sentRange.to ? 'No Purchase Requests match the current filters.' : 'No RFQs have been generated yet.'}</p>
+            <p>{filter === 'splitting' && !search && !sentRange.from && !sentRange.to
+              ? 'No RFQs have been flagged for possible contract splitting.'
+              : search || filter !== 'all' || sentRange.from || sentRange.to ? 'No Purchase Requests match the current filters.' : 'No RFQs have been generated yet.'}</p>
           </div>
         ) : (
           <div className="rfq-mgmt-groups">
@@ -2960,6 +2970,7 @@ const AdminRFQManagement = ({ apiBaseUrl }) => {
                     </span>
                     <span className="rfq-mgmt-group-state">
                       <span className={`status-badge ${statusMeta.className}`}>{statusMeta.label}</span>
+                      <SplittingFlagBadge count={summary.splitting_flag_count || 0} />
                       <ResponseMeter sent={summary.sent} received={summary.responses_received} />
                     </span>
                   </button>
@@ -2985,6 +2996,7 @@ const AdminRFQManagement = ({ apiBaseUrl }) => {
                               {catGroup.item_count ? `${catGroup.item_count} Item${catGroup.item_count !== 1 ? 's' : ''} · ` : ''}
                               {catGroup.rfq_count} RFQ{catGroup.rfq_count !== 1 ? 's' : ''} · {catGroup.response_count} Response{catGroup.response_count !== 1 ? 's' : ''}
                             </span>
+                            <SplittingFlagBadge count={catGroup.splitting_flag_count || 0} />
                           </div>
                           <div className="table-shell" tabIndex={0} role="region" aria-label={`RFQs for ${catGroup.category}`}>
                             <table className="enterprise-table">
@@ -2996,7 +3008,12 @@ const AdminRFQManagement = ({ apiBaseUrl }) => {
                                   const indicator = rfqResponseIndicator(rfq)
                                   return (
                                     <tr key={rfq.id}>
-                                      <td>{rfq.supplier?.company_name || rfq.manual_supplier_name || rfq.supplier_name}</td>
+                                      <td>
+                                        <div className="rfq-mgmt-supplier-cell">
+                                          <span>{rfq.supplier?.company_name || rfq.manual_supplier_name || rfq.supplier_name}</span>
+                                          <SplittingFlagBadge flag={rfq.splitting_flag} />
+                                        </div>
+                                      </td>
                                       <td><strong>{rfq.rfq_no || '—'}</strong></td>
                                       <td>{rfq.sent_at ? new Date(rfq.sent_at).toLocaleDateString() : '—'}</td>
                                       <td>{rfq.submitted_at ? new Date(rfq.submitted_at).toLocaleDateString() : '—'}</td>
@@ -3074,7 +3091,8 @@ const ADMIN_TAB_LABELS = {
   suppliers: 'Suppliers',
   'buyer-accounts': 'End user accounts',
   'pr-numbering-settings': 'PR numbering',
-  'pr-notification-settings': 'PR notifications',
+  'pr-notification-settings': 'Email notifications',
+  profile: 'My profile',
 }
 
 // Workflow screens reached from PR Review & Monitoring, not from the sidebar.
@@ -3101,6 +3119,7 @@ const PR_STATUS_LABELS = { uploaded: 'Submitted', in_review: 'In Review', matche
 
 const Admin = () => {
   const navigate = useNavigate()
+  const [accountUser, setAccountUser] = React.useState(() => getStoredUser())
   const [currentTab, setCurrentTab] = React.useState('dashboard')
   const [workflowPrId, setWorkflowPrId] = React.useState(null)
   const [prRecords, setPrRecords] = React.useState([])
@@ -3137,6 +3156,10 @@ const Admin = () => {
   // did not find: {key: note}. Sent when assigning the PR number.
   const [editPrSignatureVerifications, setEditPrSignatureVerifications] = React.useState({})
   const [editPrSignatureError, setEditPrSignatureError] = React.useState('')
+  // A failed save or PR number assignment (e.g. a duplicate custom number),
+  // shown as a dialog over the review modal: { title, message } or null.
+  const [editPrSaveError, setEditPrSaveError] = React.useState(null)
+  const editPrCustomNumberRef = React.useRef(null)
   const [dashboardStats, setDashboardStats] = React.useState(null)
   const [dashboardLoading, setDashboardLoading] = React.useState(false)
   const [dashboardError, setDashboardError] = React.useState('')
@@ -3704,7 +3727,13 @@ const Admin = () => {
 
     return {
       approvedSuppliers: supplierCount('Approved'),
-      suppliersAwaitingReview: supplierCount('Pending Review') + supplierCount('For Compliance'),
+      // Pending Review / For Compliance, plus approved suppliers whose profile
+      // changes the BAC has not reviewed: the list's `needs_attention`, once
+      // it has loaded (Dashboard and Suppliers both load it).
+      suppliersAwaitingReview: supplierRegistrations.length
+        ? supplierRegistrations.filter((supplier) => supplier.needs_attention
+          ?? ['Pending Review', 'Pending', 'For Compliance'].includes(supplier.status || 'Pending Review')).length
+        : supplierCount('Pending Review') + supplierCount('For Compliance'),
       supplierStatus: toBarItems(dashboardStats?.supplier_status_breakdown),
       documentStatus: toBarItems(dashboardStats?.document_status_breakdown),
       prStatus: toBarItems(dashboardStats?.pr_status_breakdown, PR_STATUS_LABELS),
@@ -3717,7 +3746,7 @@ const Admin = () => {
       rfq,
       responseRate,
     }
-  }, [dashboardStats])
+  }, [dashboardStats, supplierRegistrations])
 
   const getSupplierStatusMeta = (status) => {
     if (status === 'Approved') return { label: 'Approved', className: 'tone-success' }
@@ -4012,7 +4041,14 @@ const Admin = () => {
     setEditPrSignatureValidation(null)
     setEditPrSignatureVerifications({})
     setEditPrSignatureError('')
+    setEditPrSaveError(null)
     setEditPrSourceFilename('')
+  }
+
+  const dismissEditPrSaveError = () => {
+    setEditPrSaveError(null)
+    // A refused custom number is the usual cause: put the cursor back in it.
+    if (editPrNumberMode === 'custom') window.setTimeout(() => editPrCustomNumberRef.current?.select(), 0)
   }
 
   const handleEditPrSignatureVerification = (key, note) => {
@@ -4028,7 +4064,7 @@ const Admin = () => {
   const handleSavePrEdit = async (finalizeReview = false) => {
     if (!editPrForm || !editingPr) return
     setEditPrSaving(true)
-    setPrError('')
+    setEditPrSaveError(null)
     try {
       const res = await apiFetch(`${apiBaseUrl.replace(/\/$/, '')}/api/pr/${editingPr.id}/edit/`, {
         method: 'PATCH',
@@ -4069,7 +4105,10 @@ const Admin = () => {
       closeEditPr()
       return true
     } catch (error) {
-      setPrError(error?.message || 'Failed to update Purchase Request')
+      setEditPrSaveError({
+        title: finalizeReview ? 'PR number not assigned' : 'Corrections not saved',
+        message: error?.message || 'Failed to update Purchase Request',
+      })
       return false
     } finally {
       setEditPrSaving(false)
@@ -4209,7 +4248,7 @@ const Admin = () => {
   const queueRows = [
     { key: 'pr', count: unnumberedPrRecords.length, one: 'Purchase Request needs a PR number', many: 'Purchase Requests need a PR number', hint: 'Review each request and assign its number.', clear: 'Every Purchase Request has a PR number.', action: 'Review PRs', tab: 'pr-monitoring' },
     { key: 'post', count: readyToPost, one: 'matched request is ready to post', many: 'matched requests are ready to post', hint: 'Suppliers see a PR only once it is posted.', clear: 'No matched request is waiting to be posted.', action: 'Post PRs', tab: 'pr-monitoring' },
-    { key: 'supplier', count: dashboardBreakdowns.suppliersAwaitingReview, one: 'supplier registration is waiting for evaluation', many: 'supplier registrations are waiting for evaluation', hint: 'Pending Review or For Compliance.', clear: 'No supplier registrations are waiting.', action: 'Evaluate suppliers', tab: 'suppliers' },
+    { key: 'supplier', count: dashboardBreakdowns.suppliersAwaitingReview, one: 'supplier is waiting for evaluation', many: 'suppliers are waiting for evaluation', hint: 'Pending Review, For Compliance, or profile changes to review.', clear: 'No supplier registrations are waiting.', action: 'Evaluate suppliers', tab: 'suppliers' },
     { key: 'rfq', count: dashboardBreakdowns.rfqAwaiting, one: 'RFQ is still awaiting a quotation', many: 'RFQs are still awaiting a quotation', hint: 'Sent to suppliers, no quotation uploaded yet.', clear: 'Every RFQ sent has a quotation.', action: 'Open RFQs', tab: 'rfq-responses' },
   ]
   const lead = queueRows.find((row) => row.count > 0)
@@ -4227,7 +4266,7 @@ const Admin = () => {
         onSelect={setCurrentTab}
         navCollapsed={navCollapsed}
         onToggleNav={() => setNavCollapsed((v) => !v)}
-        userPrimary={getStoredUser()?.name || getStoredUser()?.username || 'BAC Secretariat'}
+        userPrimary={accountDisplayName(accountUser, 'BAC Secretariat')}
         userSecondary="BAC Secretariat"
         onLogout={handleLogout}
         commands={paletteCommands}
@@ -4247,6 +4286,7 @@ const Admin = () => {
           { section: 'Settings', items: [
             { id: 'pr-numbering-settings', label: ADMIN_TAB_LABELS['pr-numbering-settings'], icon: Settings },
             { id: 'pr-notification-settings', label: ADMIN_TAB_LABELS['pr-notification-settings'], icon: Bell },
+            { id: 'profile', label: ADMIN_TAB_LABELS.profile, icon: CircleUser },
           ] },
         ]}
       />
@@ -4529,7 +4569,7 @@ const Admin = () => {
                         supplierTable.setSort(key === 'default' ? null : { key, direction })
                       }}
                     >
-                      <option value="default">As registered</option>
+                      <option value="default">Needs attention first</option>
                       <option value="newest:ascending">Newest first</option>
                       <option value="newest:descending">Oldest first</option>
                       <option value="name:ascending">Company name (A–Z)</option>
@@ -4573,7 +4613,17 @@ const Admin = () => {
                                 <div className="supplier-subtext">{item.business_type || 'N/A'}</div>
                               </div>
                             </div>
-                            <span className={`status-badge ${statusMeta.className}`}>{statusMeta.label}</span>
+                            <span className="supplier-card-badges">
+                              <span className={`status-badge ${statusMeta.className}`}>{statusMeta.label}</span>
+                              {item.new_change_count > 0 && (
+                                <span
+                                  className="status-badge status-review"
+                                  title={item.last_change_at ? `Last changed ${new Date(item.last_change_at).toLocaleString()}` : undefined}
+                                >
+                                  {item.new_change_count} new {item.new_change_count === 1 ? 'change' : 'changes'}
+                                </span>
+                              )}
+                            </span>
                           </div>
 
                           <div className="supplier-card-details">
@@ -5031,14 +5081,14 @@ const Admin = () => {
         {currentTab === 'pr-notification-settings' && (
           <div className="supplier-section">
             <div className="supplier-header">
-              <h1>PR notifications</h1>
-              <p>Configure when End Users are emailed about their Purchase Request's status.</p>
+              <h1>Email notifications</h1>
+              <p>Configure when End Users are emailed about their Purchase Request's status, and when the BAC Secretariat is emailed about new activity.</p>
             </div>
             <div className="buyer-account-layout">
               <section className="card buyer-account-panel">
                 <div className="panel-header">
                   <div>
-                    <h2>Status Email Settings</h2>
+                    <h2>End User Status Emails</h2>
                     <p className="supplier-subtext">Applies to notifications from now on. Emails already sent are not affected.</p>
                   </div>
                 </div>
@@ -5115,8 +5165,13 @@ const Admin = () => {
                   </form>
                 )}
               </section>
+              <BacNotificationSettings apiBaseUrl={apiBaseUrl} />
             </div>
           </div>
+        )}
+
+        {currentTab === 'profile' && (
+          <AccountProfile apiBaseUrl={apiBaseUrl} onSaved={(profile) => setAccountUser(updateStoredUser(profile))} />
         )}
 
         {currentTab === 'assign-categories' && workflowPrId && (
@@ -5504,7 +5559,7 @@ const Admin = () => {
                                   ) : (
                                     <div className="pr-review-custom-number">
                                       <label htmlFor="review-custom-pr-number">Custom PR Number</label>
-                                      <input id="review-custom-pr-number" value={editPrCustomNumber} onChange={(event) => setEditPrCustomNumber(event.target.value)} placeholder="e.g. 2026-09-001" />
+                                      <input id="review-custom-pr-number" value={editPrCustomNumber} ref={editPrCustomNumberRef} onChange={(event) => setEditPrCustomNumber(event.target.value)} placeholder="e.g. 2026-09-001" />
                                       <small>Must match the PR number format configured in PR Numbering settings.</small>
                                     </div>
                                   )}
@@ -5752,6 +5807,35 @@ const Admin = () => {
                 prLabel={editPrForm?.pr_no || editingPr.pr_no || `#${editingPr.id}`}
                 onClose={() => setEditPrShowChanges(false)}
               />
+            )}
+            {editingPr && editPrSaveError && (
+              <Modal
+                role="alertdialog"
+                labelledBy="edit-pr-save-error-title"
+                describedBy="edit-pr-save-error-body"
+                onClose={dismissEditPrSaveError}
+                className="modal-content confirm-dialog tone-danger"
+              >
+                <div className="modal-header">
+                  <h3 id="edit-pr-save-error-title">{editPrSaveError.title}</h3>
+                </div>
+                <div className="modal-body" id="edit-pr-save-error-body">
+                  <p className="confirm-consequence">
+                    <AlertTriangle size={16} aria-hidden="true" />
+                    <span>{editPrSaveError.message}</span>
+                  </p>
+                  <p>
+                    {editPrNumberMode === 'custom'
+                      ? 'Nothing was saved. Enter a different custom PR number, or switch to Automatic, then try again.'
+                      : 'Nothing was saved. Your corrections are still in the form, so you can try again.'}
+                  </p>
+                </div>
+                <div className="modal-actions">
+                  <button type="button" className="btn btn-primary" onClick={dismissEditPrSaveError} autoFocus>
+                    {editPrNumberMode === 'custom' ? 'Change PR number' : 'Back to review'}
+                  </button>
+                </div>
+              </Modal>
             )}
 
             {matchedSupplierCards.length > 0 && (
@@ -6267,6 +6351,7 @@ const END_USER_TAB_LABELS = {
   dashboard: 'Dashboard',
   submit: 'Submit a PR',
   'live-status': 'Live Status',
+  profile: 'My profile',
 }
 
 // Stages grouped by who has the PR, for the End User dashboard figures.
@@ -6277,7 +6362,7 @@ const END_USER_STAGE_GROUPS = {
 
 const Buyer = () => {
   const navigate = useNavigate()
-  const user = React.useMemo(() => getStoredUser(), [])
+  const [user, setUser] = React.useState(() => getStoredUser())
   const apiBaseUrl = import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000'
   const [currentTab, setCurrentTab] = React.useState('dashboard')
   const [navCollapsed, setNavCollapsed] = React.useState(false)
@@ -6345,7 +6430,7 @@ const Buyer = () => {
     navigate('/login')
   }
 
-  const displayName = user?.name || user?.username || 'End User'
+  const displayName = accountDisplayName(user, 'End User')
   const stageCounts = records.reduce((counts, record) => {
     const stage = buyerStageFor(record)
     if (END_USER_STAGE_GROUPS.withBac.has(stage)) counts.withBac += 1
@@ -6383,6 +6468,9 @@ const Buyer = () => {
           { section: 'Purchase Requests', items: [
             { id: 'submit', label: END_USER_TAB_LABELS.submit, icon: FileUp },
             { id: 'live-status', label: END_USER_TAB_LABELS['live-status'], icon: TrendingUp },
+          ] },
+          { section: 'Account', items: [
+            { id: 'profile', label: END_USER_TAB_LABELS.profile, icon: CircleUser },
           ] },
         ]}
       />
@@ -6497,6 +6585,10 @@ const Buyer = () => {
               <DragDropUpload reviewOnly submittedBy={username} onSaved={handlePrSubmitted} />
             </section>
           </div>
+        )}
+
+        {currentTab === 'profile' && (
+          <AccountProfile apiBaseUrl={apiBaseUrl} onSaved={(profile) => setUser(updateStoredUser(profile))} />
         )}
 
         {currentTab === 'live-status' && (
@@ -6793,6 +6885,26 @@ const Supplier = () => {
     if (stored) authStore.set('eProcureUser', JSON.stringify({ ...stored, supplier_status: status }))
   }
 
+  // RFQs still waiting for this supplier's completed RFQ, shown on the RFQs
+  // tab like the Admin portal's counts. Re-read on every page change (the
+  // Dashboard and RFQs pages report it from the data they already load, so
+  // they are skipped here), and set by the RFQs page after an upload.
+  const [rfqsAwaiting, setRfqsAwaiting] = React.useState(0)
+  const handleDashboardSummary = React.useCallback((data) => {
+    setRfqsAwaiting(Number(data?.rfqs_awaiting_response) || 0)
+  }, [])
+  React.useEffect(() => {
+    if (!supplierId || supplierStatus !== 'Approved' || currentPage === 'dashboard' || currentPage === 'rfqs') return undefined
+    let cancelled = false
+    apiFetch(`${apiBaseUrl}/api/suppliers/${supplierId}/dashboard/`)
+      .then((response) => (response.ok ? response.json() : null))
+      .then((data) => {
+        if (!cancelled && data) setRfqsAwaiting(Number(data.rfqs_awaiting_response) || 0)
+      })
+      .catch(() => {})
+    return () => { cancelled = true }
+  }, [apiBaseUrl, supplierId, supplierStatus, currentPage])
+
   const handleLogout = () => {
     apiFetch(`${apiBaseUrl}/api/logout/`, { method: 'POST' }).catch(() => {})
     authStore.clear()
@@ -6831,16 +6943,17 @@ const Supplier = () => {
         supplierId={supplierId}
         apiBaseUrl={apiBaseUrl}
         procurementLocked={!isApproved}
+        rfqsAwaiting={isApproved ? rfqsAwaiting : 0}
       />
       <div className="admin-content">
         {currentPage !== 'dashboard' && (
           <Breadcrumbs items={[{ label: 'Supplier portal', onClick: () => handlePageChange('dashboard') }, { label: SUPPLIER_PAGE_LABELS[currentPage] || currentPage }]} />
         )}
         <ErrorBoundary resetKey={currentPage}>
-        {currentPage === 'dashboard' && <SupplierDashboard supplierId={supplierId} apiBaseUrl={apiBaseUrl} supplierStatus={supplierStatus} />}
+        {currentPage === 'dashboard' && <SupplierDashboard supplierId={supplierId} apiBaseUrl={apiBaseUrl} supplierStatus={supplierStatus} onSummary={handleDashboardSummary} />}
         {currentPage === 'opportunities' && (isApproved ? <ProcurementOpportunities supplierId={supplierId} apiBaseUrl={apiBaseUrl} /> : <SupplierAccessStatus status={supplierStatus} isRejected={isRejected} isCompliance={isCompliance} isPending={isPending} />)}
         {currentPage === 'quotations' && (isApproved ? <MyQuotations supplierId={supplierId} apiBaseUrl={apiBaseUrl} /> : <SupplierAccessStatus status={supplierStatus} isRejected={isRejected} isCompliance={isCompliance} isPending={isPending} />)}
-        {currentPage === 'rfqs' && (isApproved ? <SupplierRFQs supplierId={supplierId} apiBaseUrl={apiBaseUrl} /> : <SupplierAccessStatus status={supplierStatus} isRejected={isRejected} isCompliance={isCompliance} isPending={isPending} />)}
+        {currentPage === 'rfqs' && (isApproved ? <SupplierRFQs supplierId={supplierId} apiBaseUrl={apiBaseUrl} onAwaitingCountChange={setRfqsAwaiting} /> :<SupplierAccessStatus status={supplierStatus} isRejected={isRejected} isCompliance={isCompliance} isPending={isPending} />)}
         {currentPage === 'profile' && <CompanyProfile supplierId={supplierId} apiBaseUrl={apiBaseUrl} onStatusChange={handleStatusChange} />}
         {currentPage === 'notifications' && <SupplierNotifications supplierId={supplierId} apiBaseUrl={apiBaseUrl} />}
         </ErrorBoundary>
@@ -6897,11 +7010,17 @@ const SUPPLIER_RFQ_SORTS = [
   ['pr_no:descending', 'PR No. (Z–A)'],
 ]
 
-const SupplierRFQs = ({ supplierId, apiBaseUrl }) => {
+const SupplierRFQs = ({ supplierId, apiBaseUrl, onAwaitingCountChange }) => {
   const [rfqs, setRfqs] = React.useState([])
   const [selectedRfqId, setSelectedRfqId] = React.useState(null)
   const [loading, setLoading] = React.useState(true)
   const [error, setError] = React.useState('')
+
+  // Keep the RFQs tab count in step with this list (e.g. right after an upload).
+  React.useEffect(() => {
+    if (loading || error) return
+    onAwaitingCountChange?.(rfqs.filter((rfq) => rfq.status === 'sent').length)
+  }, [rfqs, loading, error, onAwaitingCountChange])
 
   // Loading starts true, so nothing needs resetting before the request.
   React.useEffect(() => {
@@ -7072,13 +7191,6 @@ const SupplierRFQDetail = ({ rfq: initialRfq, supplierId, apiBaseUrl, onBack, on
           <div><strong>Status: </strong><span>{rfqSupplierStatusLabel(rfq)}</span></div>
           {rfq.submitted_at && <div><strong>Submitted: </strong><span>{new Date(rfq.submitted_at).toLocaleString()}</span></div>}
         </div>
-        <h3>How to respond</h3>
-        <ol className="rfq-respond-steps">
-          <li>Download the RFQ PDF below and print it.</li>
-          <li>Fill in the brand/model, unit prices, totals and your contact details, then sign it.</li>
-          <li>Scan the completed RFQ as a single PDF.</li>
-          <li>Upload it under <strong>Completed RFQ Submission</strong> on this page.</li>
-        </ol>
       </div>
 
       <div className="card rfq-review-card">
@@ -7105,12 +7217,12 @@ const SupplierRFQDetail = ({ rfq: initialRfq, supplierId, apiBaseUrl, onBack, on
         <h3>Completed RFQ Submission</h3>
         <ol className="rfq-workflow-steps">
           <li>
-            <div><strong>1. Download</strong><span>Download the RFQ PDF.</span></div>
+            <div><strong>Download</strong><span>Download the RFQ PDF.</span></div>
             {generatedUrl && <a className="btn-secondary" href={generatedUrl} download target="_blank" rel="noreferrer"><Download size={14} /> Download RFQ PDF</a>}
           </li>
-          <li><div><strong>2. Complete</strong><span>Print the RFQ and fill in the required supplier fields — brand/model, unit prices, total quotation amounts, and contact information.</span></div></li>
-          <li><div><strong>3. Sign</strong><span>Sign the completed document.</span></div></li>
-          <li><div><strong>4. Submit</strong><span>Scan or photograph it as a single PDF and upload it below.</span></div></li>
+          <li><div><strong>Complete</strong><span>Print the RFQ and fill in the required supplier fields — brand/model, unit prices, total quotation amounts, and contact information.</span></div></li>
+          <li><div><strong>Sign</strong><span>Sign the completed document.</span></div></li>
+          <li><div><strong>Submit</strong><span>Scan or photograph it as a single PDF and upload it below.</span></div></li>
         </ol>
 
         {hasResponse && !replacing ? (
@@ -7169,7 +7281,7 @@ const SUPPLIER_PAGE_LABELS = {
   notifications: 'Notifications',
 }
 
-const SupplierNav = ({ currentPage, onPageChange, onLogout, navCollapsed, onToggleNav, supplierId, apiBaseUrl, procurementLocked }) => {
+const SupplierNav = ({ currentPage, onPageChange, onLogout, navCollapsed, onToggleNav, supplierId, apiBaseUrl, procurementLocked, rfqsAwaiting = 0 }) => {
   const [supplierDetails, setSupplierDetails] = React.useState(null)
 
   React.useEffect(() => {
@@ -7206,7 +7318,7 @@ const SupplierNav = ({ currentPage, onPageChange, onLogout, navCollapsed, onTogg
         ] },
         { section: 'Procurement', items: [
           { id: 'opportunities', label: 'Opportunities', icon: BriefcaseBusiness },
-          { id: 'rfqs', label: 'RFQs', icon: Send },
+          { id: 'rfqs', label: 'RFQs', icon: Send, count: rfqsAwaiting },
           { id: 'quotations', label: 'Quotations', icon: FileText },
         ].map((item) => (procurementLocked ? { ...item, locked: true, lockedReason: 'available after BAC approval' } : item)) },
         { section: 'Account', items: [
@@ -7228,7 +7340,7 @@ const supplierHeadline = (status, openCount) => {
   return `${open} open ${open === 1 ? 'opportunity matches' : 'opportunities match'} your categories.`
 }
 
-const SupplierDashboard = ({ supplierId, apiBaseUrl, supplierStatus }) => {
+const SupplierDashboard = ({ supplierId, apiBaseUrl, supplierStatus, onSummary }) => {
   const [summary, setSummary] = React.useState(null)
   const [opportunities, setOpportunities] = React.useState([])
   const [loading, setLoading] = React.useState(true)
@@ -7248,6 +7360,7 @@ const SupplierDashboard = ({ supplierId, apiBaseUrl, supplierStatus }) => {
         if (summaryRes.ok) {
           const data = await summaryRes.json()
           setSummary(data)
+          onSummary?.(data)
         } else {
           setLoadError('Your dashboard figures could not be loaded.')
         }
@@ -7265,6 +7378,8 @@ const SupplierDashboard = ({ supplierId, apiBaseUrl, supplierStatus }) => {
     }
 
     if (supplierId) fetchDashboard()
+    // onSummary only reports the result; it should not trigger a reload.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [supplierId, apiBaseUrl, reloadToken])
 
   if (loading) {
@@ -7312,9 +7427,9 @@ const SupplierDashboard = ({ supplierId, apiBaseUrl, supplierStatus }) => {
 
       <ul className="kpi-grid" aria-label="Key figures">
         <KpiTile icon={BriefcaseBusiness} label="Matching Opportunities" value={summary?.open_opportunities} unit="open" zeroHint="No open PRs match your categories yet." />
-        <KpiTile icon={FileText} label="Quotations Submitted" value={summary?.submitted_quotations} unit="total" zeroHint="You haven't submitted a quotation yet." />
-        <KpiTile icon={Clock} label="Under Review" value={summary?.pending_quotations} unit={pluralUnit(summary?.pending_quotations, 'quotation')} zeroHint="Nothing awaiting BAC review." />
-        <KpiTile icon={AlertCircle} label="Not Selected" value={summary?.rejected_quotations} unit={pluralUnit(summary?.rejected_quotations, 'quotation')} zeroHint="None so far." />
+        <KpiTile icon={Inbox} label="RFQs Received" value={summary?.received_rfqs} unit={pluralUnit(summary?.received_rfqs, 'RFQ')} zeroHint="The BAC hasn't sent you an RFQ yet." hint={summary?.rfqs_awaiting_response ? `${summary.rfqs_awaiting_response} awaiting your quotation` : 'All answered'} />
+        <KpiTile icon={FileText} label="Quotations Submitted" value={summary?.submitted_quotations} unit="total" zeroHint="You haven't submitted a quotation yet." hint="Completed RFQs you uploaded" />
+        <KpiTile icon={Clock} label="Under Review" value={summary?.pending_quotations} unit={pluralUnit(summary?.pending_quotations, 'quotation')} zeroHint="Nothing awaiting BAC review." hint="Uploaded, with the BAC" />
         <KpiTile icon={CheckCircle} label="Approval Status" value={summary?.verification_status || 'Pending'} hint="Your registration with the BAC" tone={summary?.verification_status === 'Approved' ? 'success' : 'warning'} />
       </ul>
 
@@ -7735,6 +7850,10 @@ const getSupplierDocumentStatusMeta = (status) => {
   return { label: 'Pending Re-evaluation', className: 'status-review' }
 }
 
+// Profile fields an approved supplier can still edit; changing any of them
+// (or the phone number, or categories) sends the account back to BAC review.
+const SUPPLIER_REVIEWED_PROFILE_FIELDS = ['business_address', 'contact_person', 'email', 'nature_of_business', 'goods_services']
+
 const CompanyProfile = ({ supplierId, apiBaseUrl, onStatusChange }) => {
   const [profile, setProfile] = React.useState(null)
   const [categories, setCategories] = React.useState([])
@@ -7790,6 +7909,17 @@ const CompanyProfile = ({ supplierId, apiBaseUrl, onStatusChange }) => {
   const savedCategoryIds = new Set(profile?.category_ids || [])
   const categoriesChanged = selectedCategories.length !== savedCategoryIds.size
     || selectedCategories.some((category) => !savedCategoryIds.has(category.id))
+  // Any real change by an approved supplier goes back to the BAC for review
+  // (the server decides; this only warns first). Compared like the server's
+  // change log: trimmed text.
+  const sameText = (a, b) => String(a ?? '').trim() === String(b ?? '').trim()
+  // The phone counts as changed only if its country or digits did, so a
+  // number stored in an older format is not "changed" by being reformatted.
+  const storedPhone = parsePhoneInput(profile?.contact_phone || '', findPhoneCountry(DEFAULT_PHONE_COUNTRY))
+  const phoneChanged = phone.digits !== storedPhone.digits || (Boolean(phone.digits) && phone.countryCode !== storedPhone.country.code)
+  const profileFieldsChanged = Boolean(profile) && (
+    SUPPLIER_REVIEWED_PROFILE_FIELDS.some((field) => !sameText(formData?.[field], profile[field])) || phoneChanged
+  )
 
   const cancelEdit = () => {
     setEditMode(false)
@@ -7812,7 +7942,7 @@ const CompanyProfile = ({ supplierId, apiBaseUrl, onStatusChange }) => {
       return
     }
 
-    if (isApprovedSupplier && categoriesChanged) {
+    if (isApprovedSupplier && (categoriesChanged || profileFieldsChanged)) {
       setCategoryConfirm(true)
       return
     }
@@ -7831,6 +7961,8 @@ const CompanyProfile = ({ supplierId, apiBaseUrl, onStatusChange }) => {
       delete payload.company_name
       delete payload.tin
       delete payload.business_type
+      // Unchanged phone: send it back as stored, so the save is not a change.
+      if (!phoneChanged) payload.contact_phone = profile.contact_phone || ''
     }
 
     setSaving(true)
@@ -7852,7 +7984,7 @@ const CompanyProfile = ({ supplierId, apiBaseUrl, onStatusChange }) => {
         if (data.supplier?.status && data.supplier.status !== profile.status) onStatusChange?.(data.supplier.status)
         if (sentForReview) {
           const emailNote = data.review_email_sent ? ` A confirmation was emailed to ${data.supplier?.email || 'you'}.` : ''
-          setMessage({ type: 'success', text: `Profile saved. Your category changes were sent to the BAC for review, so your status is Pending Review until the BAC approves them.${emailNote}` })
+          setMessage({ type: 'success', text: `Profile saved. Your changes were sent to the BAC for review, so your status is Pending Review until the BAC approves them.${emailNote}` })
         } else {
           setMessage({ type: 'success', text: 'Profile updated successfully!' })
           setTimeout(() => setMessage(null), 3000)
@@ -8175,13 +8307,13 @@ const CompanyProfile = ({ supplierId, apiBaseUrl, onStatusChange }) => {
       )}
       {categoryConfirm && (
         <ConfirmDialog
-          title="Send Category Changes for BAC Review"
+          title="Send Profile Changes for BAC Review"
           confirmLabel="Save and Send for Review"
-          consequence="Your supplier status returns to Pending Review until the BAC approves your new categories. You will not see opportunities until then."
+          consequence="Your supplier status returns to Pending Review until the BAC approves your changes. You will not see new opportunities until then. RFQs you have already received are not affected."
           onConfirm={() => { setCategoryConfirm(false); saveProfile() }}
           onCancel={() => setCategoryConfirm(false)}
         >
-          <p>Your categories decide which procurement opportunities you are matched to, so the BAC must review the change.</p>
+          <p>The BAC reviews every change to an approved supplier profile before it takes effect for procurement.</p>
         </ConfirmDialog>
       )}
       {resubmitConfirm && (
@@ -8319,6 +8451,20 @@ const getStoredUser = () => {
     authStore.clear()
     return null
   }
+}
+
+// The name a portal shows for the signed-in account. Login stores `full_name`;
+// `name` is kept for sessions stored by older builds.
+const accountDisplayName = (user, fallback) => user?.full_name || user?.name || user?.username || fallback
+
+// After "My profile" is saved, keep the stored session in step so the top bar
+// and a reload show the new details. Returns the updated user.
+const updateStoredUser = (profile) => {
+  const stored = getStoredUser()
+  if (!stored) return null
+  const next = { ...stored, full_name: profile.full_name, email: profile.email, unit_office: profile.unit_office }
+  authStore.set('eProcureUser', JSON.stringify(next))
+  return next
 }
 
 const ProtectedRoute = ({ element, requiredRole }) => {

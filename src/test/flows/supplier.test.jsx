@@ -7,7 +7,7 @@ import { prDetails, supplierRfq, supplierUser } from '../fixtures'
 
 const portalRoutes = (overrides = {}) => ({
   'GET /api/suppliers/7/profile/': { json: { id: 7, company_name: 'Acme Supplies, Inc.', email: 'sales@acme.ph', status: 'Approved', documents: [] } },
-  'GET /api/suppliers/7/dashboard/': { json: { company_name: 'Acme Supplies, Inc.', open_opportunities: 2, submitted_quotations: 1, pending_quotations: 1, rejected_quotations: 0, verification_status: 'Approved' } },
+  'GET /api/suppliers/7/dashboard/': { json: { company_name: 'Acme Supplies, Inc.', open_opportunities: 2, received_rfqs: 3, rfqs_awaiting_response: 1, submitted_quotations: 2, pending_quotations: 1, verification_status: 'Approved' } },
   'GET /api/suppliers/7/opportunities/': { json: { opportunities: [] } },
   'GET /api/suppliers/7/rfqs/': { json: { rfqs: [supplierRfq] } },
   'POST /api/suppliers/7/rfqs/9/response/': {
@@ -23,6 +23,9 @@ describe('supplier portal', () => {
     renderAt('/supplier')
 
     await screen.findByText(/acme supplies/i, { selector: '.portal-head-name' })
+    const rfqTile = screen.getByText('RFQs Received').closest('.kpi-tile')
+    expect(rfqTile).toHaveTextContent('3RFQs')
+    expect(rfqTile).toHaveTextContent('1 awaiting your quotation')
     const gets = api.calls.filter((call) => call.method === 'GET').map((call) => call.path)
     expect(gets).toEqual(expect.arrayContaining([
       '/api/suppliers/7/dashboard/',
@@ -37,7 +40,7 @@ describe('supplier portal', () => {
     const api = installApi(portalRoutes())
     const { user } = renderAt('/supplier')
 
-    await user.click(screen.getAllByRole('button', { name: /^rfqs$/i })[0])
+    await user.click(screen.getAllByRole('button', { name: /^rfqs/i })[0])
     await user.click(await screen.findByRole('button', { name: /view rfq/i }))
     const input = document.querySelector('input[type="file"]')
     await user.upload(input, pdfFile('completed.pdf'))
@@ -47,6 +50,33 @@ describe('supplier portal', () => {
     expect(api.mutations()).toEqual([
       { method: 'POST', path: '/api/suppliers/7/rfqs/9/response/', body: [['file', 'file:completed.pdf']] },
     ])
+  })
+
+  it('counts RFQs awaiting a response on the RFQs tab, and clears it after the upload', async () => {
+    signIn(supplierUser)
+    installApi(portalRoutes())
+    const { user } = renderAt('/supplier')
+
+    const rfqTab = () => screen.getAllByRole('button', { name: /^rfqs/i })[0]
+    await waitFor(() => expect(rfqTab()).toHaveAccessibleName(/^rfqs\s*1\s*waiting$/i))
+
+    await user.click(rfqTab())
+    await user.click(await screen.findByRole('button', { name: /view rfq/i }))
+    await user.upload(document.querySelector('input[type="file"]'), pdfFile('completed.pdf'))
+    await user.click(screen.getByRole('button', { name: /upload completed rfq/i }))
+
+    await waitFor(() => expect(rfqTab()).toHaveAccessibleName(/^rfqs$/i))
+  })
+
+  it('shows no RFQ count when every RFQ has been answered', async () => {
+    signIn(supplierUser)
+    installApi(portalRoutes({
+      'GET /api/suppliers/7/dashboard/': { json: { company_name: 'Acme Supplies, Inc.', received_rfqs: 3, rfqs_awaiting_response: 0, verification_status: 'Approved' } },
+    }))
+    renderAt('/supplier')
+
+    await screen.findByText(/acme supplies/i, { selector: '.portal-head-name' })
+    expect(screen.getAllByRole('button', { name: /^rfqs/i })[0]).toHaveAccessibleName(/^rfqs$/i)
   })
 
   it('sorts the RFQ list from the Sort by menu, newest first by default', async () => {
@@ -59,7 +89,7 @@ describe('supplier portal', () => {
     installApi(portalRoutes({ 'GET /api/suppliers/7/rfqs/': { json: { rfqs } } }))
     const { user } = renderAt('/supplier')
 
-    await user.click(screen.getAllByRole('button', { name: /^rfqs$/i })[0])
+    await user.click(screen.getAllByRole('button', { name: /^rfqs/i })[0])
     const order = () => screen.getAllByRole('heading', { level: 3, name: /^RFQ-/ }).map((heading) => heading.textContent)
     await waitFor(() => expect(order()).toEqual(['RFQ-2026-11-003:01', 'RFQ-2026-11-002:01', 'RFQ-2026-11-001:01']))
 
@@ -79,7 +109,7 @@ describe('supplier portal', () => {
     const api = installApi(portalRoutes())
     const { user } = renderAt('/supplier')
 
-    await user.click(screen.getAllByRole('button', { name: /^rfqs$/i })[0])
+    await user.click(screen.getAllByRole('button', { name: /^rfqs/i })[0])
     await user.click(await screen.findByRole('button', { name: /view rfq/i }))
     const input = document.querySelector('input[type="file"]')
     // Bypasses the input's accept filter, as a drag-and-drop or OS picker can.
@@ -150,10 +180,14 @@ describe('supplier portal', () => {
     await user.clear(contact)
     await user.type(contact, 'New Rep')
     await user.click(screen.getByRole('button', { name: /save changes/i }))
+    // Any change to an approved profile goes back to the BAC: confirm first.
+    const dialog = await screen.findByRole('alertdialog', { name: /send profile changes for bac review/i })
+    expect(api.mutations()).toHaveLength(0)
+    await user.click(within(dialog).getByRole('button', { name: /save and send for review/i }))
 
     await waitFor(() => expect(api.find('PATCH', '/api/suppliers/7/profile/')).toHaveLength(1))
     const body = api.find('PATCH', '/api/suppliers/7/profile/')[0].body
-    expect(body).toMatchObject({ contact_person: 'New Rep' })
+    expect(body).toMatchObject({ contact_person: 'New Rep', contact_phone: '+63 917 123 4567' })
     expect(body).not.toHaveProperty('company_name')
     expect(body).not.toHaveProperty('tin')
     expect(body).not.toHaveProperty('business_type')
@@ -174,7 +208,7 @@ describe('supplier portal', () => {
     await user.click(screen.getByRole('button', { name: /save changes/i }))
 
     // Nothing is sent until the supplier confirms the review consequence.
-    const dialog = await screen.findByRole('alertdialog', { name: /send category changes for bac review/i })
+    const dialog = await screen.findByRole('alertdialog', { name: /send profile changes for bac review/i })
     expect(api.mutations()).toHaveLength(0)
     await user.click(within(dialog).getByRole('button', { name: /save and send for review/i }))
 
@@ -185,6 +219,25 @@ describe('supplier portal', () => {
     // The portal reflects the new status right away: RFQs are closed again.
     await user.click(screen.getAllByRole('button', { name: /^rfqs/i })[0])
     expect(api.find('GET', '/api/suppliers/7/rfqs/')).toHaveLength(0)
+  })
+
+  it('an approved supplier saving without changes stays approved, with no review prompt', async () => {
+    signIn(supplierUser)
+    const api = installApi(portalRoutes({
+      'GET /api/suppliers/7/profile/': { json: { ...approvedProfile, contact_phone: '0917-123-4567' } },
+      'GET /api/categories/': { json: profileCategories },
+      'PATCH /api/suppliers/7/profile/': { json: { success: true, supplier: approvedProfile } },
+    }))
+    const { user } = renderAt('/supplier')
+
+    await user.click(screen.getAllByRole('button', { name: /^profile$/i })[0])
+    await user.click(await screen.findByRole('button', { name: /edit profile/i }))
+    await user.click(screen.getByRole('button', { name: /save changes/i }))
+
+    await waitFor(() => expect(api.find('PATCH', '/api/suppliers/7/profile/')).toHaveLength(1))
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+    // A phone stored in an older format is sent back as stored, not reformatted.
+    expect(api.find('PATCH', '/api/suppliers/7/profile/')[0].body).toMatchObject({ contact_phone: '0917-123-4567' })
   })
 
   it('opportunity details show the ABC but no per-item costs', async () => {

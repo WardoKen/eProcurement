@@ -9,36 +9,11 @@ import DocumentUploadCard from './ui/DocumentUploadCard'
 import { TIN_EXAMPLE, formatTin, isValidTin, parseTin } from '../lib/tin'
 import { DEFAULT_PHONE_COUNTRY, findPhoneCountry, formatPhoneNumber, isValidPhoneNumber } from '../lib/phone'
 import { UPLOAD_KINDS, acceptAttr, acceptedTypesLabel, validateFile } from '../lib/fileValidation'
+import { MAX_OTHER_ELIGIBILITY_FILES, getRequiredSupplierDocuments } from '../lib/supplierDocuments'
 
 const DEFAULT_API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000'
 const REQUIREMENT_KIND = UPLOAD_KINDS.SUPPLIER_REQUIREMENT
 const REQUIREMENT_ACCEPT = acceptAttr(REQUIREMENT_KIND)
-
-const businessDocLabels = {
-  'Sole Proprietorship': 'DTI Registration',
-  'Corporation': 'SEC Registration',
-  'Partnership': 'SEC Registration',
-  'Cooperative': 'CDA Registration',
-  'Others': null,
-}
-
-// Extra supporting documents a supplier may attach; the backend enforces the
-// same cap (MAX_OTHER_ELIGIBILITY_FILES in supplier_registration.py).
-const MAX_OTHER_ELIGIBILITY_FILES = 10
-
-const BUSINESS_DOC_HINTS = {
-  'Sole Proprietorship': 'DTI Business Name Registration certificate',
-  'Corporation': 'SEC Certificate of Incorporation',
-  'Partnership': 'SEC Certificate of Registration',
-  'Cooperative': 'CDA Certificate of Registration',
-}
-
-function getBusinessDocKey(businessType) {
-  if (businessType === 'Sole Proprietorship') return 'dti_registration'
-  if (businessType === 'Corporation' || businessType === 'Partnership') return 'sec_registration'
-  if (businessType === 'Cooperative') return 'cda_registration'
-  return null
-}
 
 function validateEmail(email) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
@@ -183,18 +158,7 @@ export default function SupplierRegistration({ apiBase = DEFAULT_API_BASE }) {
     }
 
     if (nextStep === 4) {
-      const requiredDocs = [
-        { key: 'mayor_permit', label: "Mayor's Permit / Business Permit" },
-        { key: 'business_permit', label: 'Business Permit' },
-        { key: 'philgeps_registration', label: 'PhilGEPS Registration' },
-        { key: 'bir_registration', label: 'BIR Registration' },
-        { key: 'tax_clearance', label: 'Tax Clearance' },
-      ]
-      const businessDocKey = getBusinessDocKey(form.businessType)
-      if (businessDocKey) {
-        requiredDocs.push({ key: businessDocKey, label: businessDocLabels[form.businessType] })
-      }
-      requiredDocs.forEach((doc) => {
+      getRequiredSupplierDocuments(form.businessType).forEach((doc) => {
         if (!requiredFiles[doc.key]) add(doc.key, `${doc.label} is required`)
       })
     }
@@ -340,20 +304,12 @@ export default function SupplierRegistration({ apiBase = DEFAULT_API_BASE }) {
     xhr.send(formData)
   }
 
-  const businessDocLabel = businessDocLabels[form.businessType]
   const selectedCategories = categories.filter((category) => selectedCategoryIds.includes(category.id))
   const availableCategories = categories.filter((category) => (
     !selectedCategoryIds.includes(category.id)
     && category.name.toLowerCase().includes(categorySearchTerm.trim().toLowerCase())
   ))
-  const documentCards = [
-    { key: 'mayor_permit', label: "Mayor's Permit", hint: 'Current-year permit from your city or municipality' },
-    { key: 'business_permit', label: 'Business Permit', hint: 'Valid business permit for the current year' },
-    { key: 'philgeps_registration', label: 'PhilGEPS', hint: 'PhilGEPS Certificate of Registration' },
-    { key: 'bir_registration', label: 'BIR Registration', hint: 'BIR Certificate of Registration (Form 2303)' },
-    { key: 'tax_clearance', label: 'Tax Clearance', hint: 'Valid tax clearance issued by the BIR' },
-    ...(businessDocLabel ? [{ key: getBusinessDocKey(form.businessType), label: businessDocLabel, hint: BUSINESS_DOC_HINTS[form.businessType] }] : []),
-  ]
+  const documentCards = getRequiredSupplierDocuments(form.businessType)
 
   const renderStepIndicator = () => (
     <div className="wizard-steps" role="list" aria-label="Registration progress">

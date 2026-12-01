@@ -54,7 +54,7 @@ from .models import Role, Supplier, User, SupplierDocument, Category, SupplierCa
 from .models import PurchaseRequest, PurchaseRequestItem, PRNumberSequence, PRNumberFormat, PRNotificationSettings, Quotation, Notification, RFQ, RFQItem
 from .models import PRAuditLog, PRPostingLog, SupplierChangeLog
 from .auth import require_auth
-from . import pr_changes, pr_posting, signature_review, supplier_changes, supplier_emails, supplier_scoring
+from . import bac_emails, pr_changes, pr_posting, signature_review, supplier_changes, supplier_emails, supplier_scoring
 from .rfq import procurement_checks
 from .file_validation import UploadKind, FileValidationError, validate_upload
 from .supplier_registration import (
@@ -993,6 +993,10 @@ def create_pr(request):
 
     # Sent to the signed-in submitter, not whoever the payload names.
     _notify_pr_received(pr, request.auth_user)
+    bac_emails.new_purchase_request(pr, request.auth_user, signatures_to_verify=[
+        signature_detection.DISPLAY_NAMES.get(key, key)
+        for key in (pr.signature_check or {}).get('bac_verification_keys') or []
+    ])
 
     return JsonResponse({
         'success': True, 'id': pr.id, 'pr_no': pr.pr_no, 'status': pr.status,
@@ -1603,6 +1607,52 @@ def admin_pr_notification_settings(request):
     return JsonResponse(_serialize_pr_notification_settings(settings_row))
 
 
+_BAC_NOTIFICATION_BOOLEAN_FIELDS = [
+    'enabled', 'notify_new_pr', 'notify_new_supplier', 'notify_supplier_changes',
+    'notify_quotation_submitted', 'notify_completed_rfq',
+]
+
+
+def _serialize_bac_notification_settings(settings_row):
+    data = {field: getattr(settings_row, field) for field in _BAC_NOTIFICATION_BOOLEAN_FIELDS}
+    # So the settings page can warn when no BAC account would receive anything.
+    data['recipient_count'] = len(supplier_emails.bac_recipients())
+    return data
+
+
+@csrf_exempt
+@require_http_methods(["GET", "PATCH"])
+@require_auth(role='admin')
+def admin_bac_notification_settings(request):
+    """View/update which activities email the BAC Secretariat (single row)."""
+    settings_row = bac_emails.get_settings()
+
+    if request.method == 'GET':
+        return JsonResponse(_serialize_bac_notification_settings(settings_row))
+
+    try:
+        payload = json.loads(request.body.decode('utf-8'))
+    except Exception:
+        return json_error('Invalid JSON payload', 400)
+    if not isinstance(payload, dict):
+        return json_error('Invalid JSON payload', 400)
+
+    updates = {}
+    for field in _BAC_NOTIFICATION_BOOLEAN_FIELDS:
+        if field not in payload:
+            continue
+        value = payload[field]
+        if not isinstance(value, bool):
+            return json_error(f'{field} must be a boolean', 400)
+        updates[field] = value
+
+    for field, value in updates.items():
+        setattr(settings_row, field, value)
+    settings_row.save()
+
+    return JsonResponse(_serialize_bac_notification_settings(settings_row))
+
+
 @csrf_exempt
 @require_http_methods(["PATCH"])
 @require_auth(role='admin')
@@ -2055,6 +2105,118 @@ def _send_end_user_welcome_email(user, raw_token) -> bool:
         return False
 
 
+ACCOUNT_PROFILE_ROLES = ('admin', 'buyer')
+_PROFILE_TEXT_LIMITS = {'full_name': 255, 'unit_office': 255}
+
+
+def _serialize_account_profile(user):
+    data = {
+        'id': user.id,
+        'username': user.username,
+        'role': user.role.name,
+        'full_name': user.full_name,
+        'email': user.email,
+        'unit_office': user.unit_office,
+    }
+    if user.role.name == 'admin':
+        # BAC activity emails go to every active admin with an email address.
+        data['receives_bac_emails'] = bool(user.email)
+    return data
+
+
+@csrf_exempt
+@require_http_methods(["GET", "PATCH"])
+@require_auth(role=ACCOUNT_PROFILE_ROLES)
+def account_profile(request):
+    """The signed-in Admin or End User's own account details.
+
+    Username and role are fixed. Email must be valid and not used by another
+    account, since it is where setup, password-reset and notification emails
+    go and ``forgot_password`` looks accounts up by it.
+    """
+    from django.core.exceptions import ValidationError
+    from django.core.validators import validate_email
+
+    user = request.auth_user
+    if request.method == 'GET':
+        return JsonResponse(_serialize_account_profile(user))
+
+    try:
+        payload = json.loads(request.body.decode('utf-8'))
+    except Exception:
+        return json_error('Invalid JSON payload', 400)
+    if not isinstance(payload, dict):
+        return json_error('Invalid JSON payload', 400)
+
+    errors = {}
+    updates = {}
+    for field, limit in _PROFILE_TEXT_LIMITS.items():
+        if field not in payload:
+            continue
+        value = sanitize_text(str(payload[field] or ''))
+        if len(value) > limit:
+            errors[field] = f'Must be {limit} characters or fewer.'
+        else:
+            updates[field] = value
+    if 'full_name' in updates and not updates['full_name']:
+        errors['full_name'] = 'Full name is required.'
+
+    if 'email' in payload:
+        email = str(payload['email'] or '').strip()
+        if not email:
+            errors['email'] = 'Email address is required.'
+        else:
+            try:
+                validate_email(email)
+            except ValidationError:
+                errors['email'] = 'Enter a valid email address.'
+            else:
+                if User.objects.filter(email__iexact=email).exclude(id=user.id).exists():
+                    errors['email'] = 'Another account already uses this email address.'
+                else:
+                    updates['email'] = email
+
+    if errors:
+        return JsonResponse({'success': False, 'message': 'Please correct the highlighted fields.', 'errors': errors}, status=400)
+
+    for field, value in updates.items():
+        setattr(user, field, value)
+    if updates:
+        user.save(update_fields=[*updates, 'updated_at'])
+    return JsonResponse(_serialize_account_profile(user))
+
+
+@csrf_exempt
+@require_POST
+@require_auth(role=ACCOUNT_PROFILE_ROLES)
+def account_change_password(request):
+    """Change the signed-in Admin or End User's password; the current one is
+    required, so a session left open is not enough to take over the account."""
+    try:
+        payload = json.loads(request.body.decode('utf-8'))
+    except Exception:
+        return json_error('Invalid JSON payload', 400)
+    if not isinstance(payload, dict):
+        return json_error('Invalid JSON payload', 400)
+
+    user = request.auth_user
+    current_password = str(payload.get('current_password') or '')
+    new_password = str(payload.get('new_password') or '')
+
+    if not current_password or not new_password:
+        return json_error('Enter your current password and a new password.', 400)
+    if not verify_password(current_password, user.password_hash):
+        return json_error('Your current password is incorrect.', 400)
+    if len(new_password) < MIN_PASSWORD_LENGTH:
+        return json_error(f'The new password must be at least {MIN_PASSWORD_LENGTH} characters.', 400)
+    if verify_password(new_password, user.password_hash):
+        return json_error('The new password must be different from your current password.', 400)
+
+    user.password_hash = hash_password(new_password)
+    user.save(update_fields=['password_hash', 'updated_at'])
+    return JsonResponse({'success': True, 'message': 'Your password has been changed.'})
+
+
 @require_GET
 @require_auth(role='admin')
 def buyer_account_list(request):
@@ -2110,6 +2272,19 @@ def buyer_account_delete(request, user_id: int):
     return JsonResponse({'success': True, 'id': user_id})
 
 
+def _guess_unlinked_supplier(user):
+    """For a supplier login with no ``User.supplier`` link (an account older
+    than the link): the old match - the supplier's email contains the
+    username, or its contact person equals the account's full name. Only
+    suppliers no other login is linked to are considered."""
+    candidates = Supplier.objects.filter(login_accounts__isnull=True).order_by('-created_at')
+    username = (user.username or '').strip()
+    supplier = candidates.filter(email__icontains=username).first() if username else None
+    if supplier is None and (user.full_name or '').strip():
+        supplier = candidates.filter(contact_person__iexact=user.full_name.strip()).first()
+    return supplier
+
+
 @csrf_exempt
 @require_POST
 def login_view(request):
@@ -2132,22 +2307,20 @@ def login_view(request):
     if role_name and user.role.name != role_name:
         return json_error('Role mismatch', 403)
 
-    # Resolve which Supplier record this account represents. There is no FK
-    # between User and Supplier (see ``_supplier_login_accounts``), so this is
-    # derived from the same account-matches-supplier heuristic used
-    # elsewhere - it is NEVER taken from client input. A client-supplied
-    # ``supplier_id`` would let anyone log in with their own credentials and
-    # bind the session to a different supplier's data, so it is ignored, and
-    # an account with no server-derivable match gets no supplier binding at
-    # all rather than an arbitrary one.
+    # Resolve which Supplier record this account represents: the account's own
+    # link (``User.supplier``), set at registration. It is NEVER taken from
+    # client input - a client-supplied ``supplier_id`` would let anyone bind
+    # their session to another supplier's data.
     supplier_payload = None
     supplier = None
     if user.role.name == 'supplier':
-        supplier = Supplier.objects.filter(email__icontains=username).order_by('-created_at').first()
-        if supplier is None and user.full_name:
-            supplier = Supplier.objects.filter(
-                contact_person__iexact=user.full_name.strip()
-            ).order_by('-created_at').first()
+        supplier = user.supplier
+        if supplier is None:
+            supplier = _guess_unlinked_supplier(user)
+            if supplier is not None:
+                # Link it now, so later profile edits cannot break the match.
+                user.supplier = supplier
+                user.save(update_fields=['supplier'])
         if supplier is not None:
             supplier_payload = {
                 'supplier_id': supplier.id,
@@ -2309,6 +2482,11 @@ def reset_password(request):
     return JsonResponse({'success': True, 'message': 'Your password has been reset. You can now log in with your new password.'})
 
 
+# Supplier statuses the BAC has to act on; shown first in Suppliers and
+# counted on its tab, along with suppliers with unreviewed profile changes.
+SUPPLIER_ATTENTION_STATUSES = {'Pending Review', 'Pending', 'For Compliance'}
+
+
 @csrf_exempt
 @require_auth(role='admin')
 def supplier_list_create(request):
@@ -2326,12 +2504,27 @@ def supplier_list_create(request):
                 'created_at',
             )
         )
+        new_changes = supplier_changes.new_change_summary()
         for supplier in suppliers:
             supplier['documents_count'] = SupplierDocument.objects.filter(supplier_id=supplier['id']).count()
             supplier['categories'] = list(
                 SupplierCategory.objects.filter(supplier_id=supplier['id']).select_related('category').values_list('category__name', flat=True)
             )
-        return JsonResponse(suppliers, safe=False)
+            count, last_at = new_changes.get(supplier['id'], (0, None))
+            # Same count as the review's "N new since last BAC decision".
+            supplier['new_change_count'] = count
+            supplier['last_change_at'] = last_at
+            supplier['needs_attention'] = (
+                (supplier['status'] or 'Pending Review') in SUPPLIER_ATTENTION_STATUSES or count > 0
+            )
+        # Suppliers waiting on the BAC first, the most recent activity (their
+        # latest change, else their registration) first; then everyone else,
+        # newest registration first.
+        waiting = sorted(
+            (s for s in suppliers if s['needs_attention']),
+            key=lambda s: s['last_change_at'] or s['created_at'], reverse=True,
+        )
+        return JsonResponse(waiting + [s for s in suppliers if not s['needs_attention']], safe=False)
 
     if request.method != 'POST':
         return JsonResponse({'success': False, 'message': 'Method not allowed'}, status=405)
@@ -3118,12 +3311,19 @@ def supplier_register(request):
                     password_hash=hash_password(password),
                     full_name=sanitize_text(payload.get('contactPerson', '')),
                     role=role,
+                    supplier=supplier,
                     is_active=True,
                 )
     except IntegrityError:
         return JsonResponse({'success': False, 'message': 'This username is already taken. Please choose another.'}, status=409)
     except Exception as exc:
         return JsonResponse({'success': False, 'message': 'Failed to save supplier registration.', 'error': str(exc)}, status=500)
+
+    bac_emails.new_supplier(
+        supplier,
+        categories=list(supplier.supplier_categories.values_list('category__name', flat=True)) or selected_category_names,
+        document_count=supplier.documents.count(),
+    )
 
     return JsonResponse({'success': True, 'id': supplier.id, 'message': 'Supplier registration submitted successfully. It is now pending review.'}, status=201)
 
@@ -3256,16 +3456,15 @@ def supplier_update_status(request, supplier_id: int):
 
 
 def _supplier_login_accounts(supplier):
-    """User logins that can sign in as this supplier.
-
-    There is no FK between Supplier and User, so this mirrors the loose match
-    used by ``login_view`` (username contained in the supplier email, or the
-    account full name equal to the supplier contact person).
+    """User logins that can sign in as this supplier: the accounts linked to
+    it (``User.supplier``), plus any not-yet-linked account the old login
+    match would attach to it (username contained in the supplier email, or
+    full name equal to the contact person).
     """
     email = (supplier.email or '').strip().lower()
     contact = (supplier.contact_person or '').strip().lower()
-    matched_ids = []
-    for account in User.objects.filter(role__name='supplier'):
+    matched_ids = list(User.objects.filter(supplier=supplier).values_list('id', flat=True))
+    for account in User.objects.filter(role__name='supplier', supplier__isnull=True):
         username = (account.username or '').strip().lower()
         full_name = (account.full_name or '').strip().lower()
         if (email and username and username in email) or (contact and full_name and full_name == contact):
@@ -3395,16 +3594,24 @@ def supplier_dashboard_summary(request, supplier_id):
         if supplier_category_ids.intersection(pr_category_ids):
             matching_count += 1
 
-    quotations = Quotation.objects.filter(supplier=supplier)
+    # A supplier's quotation is the completed RFQ they upload (see
+    # supplier_rfq_response), so every count here comes from their RFQs. Drafts
+    # the BAC has not sent yet are left out.
+    received_rfqs = RFQ.objects.filter(supplier=supplier).exclude(status=RFQ.STATUS_DRAFT)
+    answered_rfqs = received_rfqs.filter(
+        status__in=[RFQ.STATUS_QUOTATION_RECEIVED, RFQ.STATUS_COMPLETED],
+    ).exclude(submitted_pdf='')
 
     summary = {
         'company_name': supplier.company_name,
         'verification_status': supplier.status,
         'registered_categories': (supplier.goods_services or 'Not specified').split(',')[0],
         'open_opportunities': matching_count,
-        'submitted_quotations': quotations.filter(status__in=['submitted', 'under_review', 'rejected']).count(),
-        'pending_quotations': quotations.filter(status='under_review').count(),
-        'rejected_quotations': quotations.filter(status='rejected').count(),
+        'received_rfqs': received_rfqs.count(),
+        'rfqs_awaiting_response': received_rfqs.filter(status=RFQ.STATUS_SENT).count(),
+        'submitted_quotations': answered_rfqs.count(),
+        # Uploaded, and the BAC has not marked the RFQ completed yet.
+        'pending_quotations': answered_rfqs.filter(status=RFQ.STATUS_QUOTATION_RECEIVED).count(),
         'unread_notifications': Notification.objects.filter(supplier=supplier, is_read=False).count(),
     }
 
@@ -3531,6 +3738,7 @@ def supplier_quotations(request, supplier_id):
                 related_pr_id=pr.id,
                 related_quotation_id=quotation.id
             )
+            bac_emails.quotation_submitted(quotation)
 
             return JsonResponse({
                 'success': True,
@@ -3597,7 +3805,7 @@ def _email_changes_submitted(supplier) -> bool:
     confirmation went out (failures are logged, never raised)."""
     rows = supplier_changes.changes_since_last_decision(supplier)
     sent = supplier_emails.send_changes_submitted(supplier, rows)
-    supplier_emails.notify_bac_of_changes(supplier, rows)
+    bac_emails.supplier_changes(supplier, rows)
     return sent
 
 
@@ -3710,6 +3918,11 @@ def supplier_profile(request, supplier_id):
                 'company_name', 'business_address', 'tin', 'contact_person',
                 'contact_phone', 'email', 'nature_of_business', 'goods_services', 'business_type'
             ]
+            if supplier.status == 'Approved':
+                # Locked after approval; checked above to be unchanged (TIN
+                # punctuation aside), so a resent copy is ignored rather than
+                # saved or counted as a change.
+                allowed_fields = [field for field in allowed_fields if field not in SUPPLIER_FIELDS_LOCKED_WHEN_APPROVED]
 
             # Snapshot for the change log before anything is applied.
             before_fields = {field: getattr(supplier, field) for field in allowed_fields if field in data}
@@ -3722,15 +3935,25 @@ def supplier_profile(request, supplier_id):
                 if field in data:
                     setattr(supplier, field, data[field])
 
-            # A category change for an approved supplier goes back to the BAC
-            # for review, as a document resubmission does: the supplier is
-            # Pending Review (no opportunities) until the BAC approves again.
+            # Any change an approved supplier makes to their profile (a field
+            # or their categories) goes back to the BAC for review, as a
+            # document resubmission does: the supplier is Pending Review (no
+            # opportunities) until the BAC approves again. Saving without a
+            # real change keeps the account approved.
             categories_changed = selected_categories is not None and (
                 {category.id for category in selected_categories}
                 != set(SupplierCategory.objects.filter(supplier=supplier).values_list('category_id', flat=True))
             )
-            if categories_changed and supplier.status == 'Approved':
+            fields_changed = [
+                field for field, old in before_fields.items()
+                if supplier_changes.text_value(old) != supplier_changes.text_value(getattr(supplier, field))
+            ]
+            if (categories_changed or fields_changed) and supplier.status == 'Approved':
                 supplier.status = 'Pending Review'
+            review_note = (
+                'Category change sent the account back for BAC review.' if categories_changed and not fields_changed
+                else 'Profile changes sent the account back for BAC review.'
+            )
 
             with transaction.atomic():
                 supplier.save()
@@ -3752,7 +3975,7 @@ def supplier_profile(request, supplier_id):
                     )
                 supplier_changes.record_status_change(
                     supplier, request, before_status, supplier.status,
-                    note='Category change sent the account back for BAC review.', changed_at=changed_at,
+                    note=review_note, changed_at=changed_at,
                 )
 
             # After the commit: emails never describe a save that rolled back.
@@ -5020,15 +5243,85 @@ def supplier_rfq_response(request, supplier_id, rfq_id):
         related_pr_id=rfq.purchase_request_id,
         related_rfq_id=rfq.id,
     )
+    bac_emails.completed_rfq_uploaded(rfq, replaced=is_replacement)
 
     return JsonResponse({'success': True, 'replaced': is_replacement, **_rfq_payload(rfq, request)})
 
 
-def _filtered_issued_rfqs(request):
+def _rfq_category_key(rfq):
+    return (rfq.category.name if rfq.category_id else '').strip().lower()
+
+
+def _splitting_links():
+    """Which earlier PRs were counted in another RFQ's possible-splitting flag.
+
+    An RFQ issued despite possible splitting keeps the check as it stood
+    (``splitting_check``): its category and the related PRs. Those earlier
+    PRs were not flagged themselves when issued, but belong to the same
+    possible split. Returns ``{(pr_id, category_lower): [flagged PRs]}``.
+    """
+    links = {}
+    flagged = (
+        RFQ.objects.exclude(status=RFQ.STATUS_DRAFT).exclude(splitting_justification='')
+        .select_related('purchase_request').order_by('sent_at', 'id')
+    )
+    for rfq in flagged:
+        check = rfq.splitting_check or {}
+        category = (check.get('category') or '').strip().lower()
+        flagged_pr = {
+            'pr_id': rfq.purchase_request_id,
+            'pr_no': rfq.purchase_request.pr_no or f'PR-{rfq.purchase_request_id}',
+        }
+        for row in check.get('related') or []:
+            pr_id = row.get('pr_id')
+            if pr_id is None or pr_id == rfq.purchase_request_id:
+                continue
+            bucket = links.setdefault((pr_id, category), [])
+            # One entry per flagged PR, though each of its suppliers' RFQs was justified.
+            if all(entry['pr_id'] != flagged_pr['pr_id'] for entry in bucket):
+                bucket.append(flagged_pr)
+    return links
+
+
+def _rfq_splitting_flag(rfq, links):
+    """The possible-splitting flag the RFQ Management screen shows, or None.
+
+    ``flagged``: issued despite the warning, with the BAC's justification.
+    ``linked``: an earlier PR counted in a later RFQ's flag.
+    """
+    if rfq.splitting_justification:
+        check = rfq.splitting_check or {}
+        return {
+            'kind': 'flagged',
+            'combined_total': check.get('combined_total'),
+            'ceiling': check.get('ceiling'),
+            'year': check.get('year'),
+            'related_pr_nos': [row.get('pr_no') for row in check.get('related') or [] if row.get('pr_no')],
+            'advise_competitive_bidding': bool(check.get('advise_competitive_bidding')),
+        }
+    flagged_by = links.get((rfq.purchase_request_id, _rfq_category_key(rfq)))
+    if flagged_by:
+        return {'kind': 'linked', 'flagged_by': flagged_by}
+    return None
+
+
+def _splitting_rfq_filter(rfqs, links):
+    """``rfqs`` narrowed to the ones with a possible-splitting flag."""
+    linked_ids = [
+        rfq.id
+        for rfq in rfqs.filter(purchase_request_id__in={pr_id for pr_id, _ in links}).select_related('category')
+        if (rfq.purchase_request_id, _rfq_category_key(rfq)) in links
+    ] if links else []
+    return rfqs.filter(Q(splitting_justification__gt='') | Q(id__in=linked_ids))
+
+
+def _filtered_issued_rfqs(request, splitting_links=None):
     """Issued (non-draft) RFQs narrowed by the RFQ Management filters:
-    ``status`` (awaiting | received), ``search``, a ``date_from``/``date_to``
-    range on the date the RFQ was sent, and ``pr_id`` for one Purchase
-    Request. Shared by the screen and its export so the two always agree."""
+    ``status`` (awaiting | received | splitting), ``search``, a
+    ``date_from``/``date_to`` range on the date the RFQ was sent, and
+    ``pr_id`` for one Purchase Request. Shared by the screen and its export so
+    the two always agree. ``splitting_links`` (from ``_splitting_links``) is
+    reused when the caller already has it."""
     status_filter = (request.GET.get('status') or '').strip().lower()
     search = (request.GET.get('search') or '').strip()
 
@@ -5043,6 +5336,8 @@ def _filtered_issued_rfqs(request):
         # ``completed`` status (post-evaluation, not implemented in this capstone)
         # is included here so it never needs a separate filter.
         rfqs = rfqs.filter(status__in=[RFQ.STATUS_QUOTATION_RECEIVED, RFQ.STATUS_COMPLETED], submitted_pdf__gt='')
+    elif status_filter == 'splitting':
+        rfqs = _splitting_rfq_filter(rfqs, _splitting_links() if splitting_links is None else splitting_links)
 
     rfqs = rfqs.filter(_search_q(search, [
         'rfq_no', 'purchase_request__pr_no', 'supplier__company_name', 'manual_supplier_name',
@@ -5059,8 +5354,9 @@ def admin_export_rfqs(request):
     It records what was sent and received only. Quotations are not ranked or
     compared, because evaluation and award are outside eProcure's scope.
     """
+    splitting_links = _splitting_links()
     rfqs = (
-        _filtered_issued_rfqs(request)
+        _filtered_issued_rfqs(request, splitting_links)
         .select_related('purchase_request', 'supplier', 'category')
         .prefetch_related(Prefetch(
             'quotations',
@@ -5071,6 +5367,14 @@ def admin_export_rfqs(request):
 
     quotation_status_labels = dict(Quotation.STATUS_CHOICES)
     tz = _request_timezone(request)
+
+    def splitting_label(rfq):
+        flag = _rfq_splitting_flag(rfq, splitting_links)
+        if not flag:
+            return ''
+        if flag['kind'] == 'flagged':
+            return 'Flagged (justified)'
+        return 'Linked to ' + ', '.join(entry['pr_no'] for entry in flag['flagged_by'])
 
     def rows():
         for rfq in rfqs.iterator(chunk_size=200):
@@ -5095,6 +5399,7 @@ def admin_export_rfqs(request):
                 quotation.estimated_delivery_days if quotation and quotation.estimated_delivery_days is not None else '',
                 quotation.warranty_months if quotation and quotation.warranty_months is not None else '',
                 quotation_status_labels.get(quotation.status, quotation.status) if quotation else '',
+                splitting_label(rfq),
                 rfq.splitting_justified_by_username if rfq.splitting_justification else '',
             ]
 
@@ -5102,7 +5407,8 @@ def admin_export_rfqs(request):
         'RFQ No.', 'PR No.', 'Office/Section', 'Category', 'Supplier', 'Delivery',
         'Supplier Selection', 'Mode of Procurement', 'ABC', 'Quotation Basis', 'Status',
         'Sent At', 'Response Submitted At', 'Response Document', 'Quoted Amount',
-        'Delivery (Days)', 'Warranty (Months)', 'Quotation Status', 'Splitting Justified By',
+        'Delivery (Days)', 'Warranty (Months)', 'Quotation Status', 'Possible Splitting',
+        'Splitting Justified By',
     ]
     return _csv_stream_response('rfqs.csv', header, rows())
 
@@ -5121,8 +5427,9 @@ def admin_rfq_responses(request):
     group_by = (request.GET.get('group_by') or '').strip().lower()
     sort = (request.GET.get('sort') or '').strip().lower()
 
+    splitting_links = _splitting_links()
     rfqs = (
-        _filtered_issued_rfqs(request)
+        _filtered_issued_rfqs(request, splitting_links)
         .select_related('purchase_request', 'supplier', 'category')
         .prefetch_related('purchase_request__line_items', 'rfq_items')
         .order_by('-sent_at', '-created_at')
@@ -5130,8 +5437,13 @@ def admin_rfq_responses(request):
 
     rfq_list = list(rfqs)
 
+    def payload_for(rfq):
+        payload = _rfq_payload(rfq, request)
+        payload['splitting_flag'] = _rfq_splitting_flag(rfq, splitting_links)
+        return payload
+
     if group_by != 'pr':
-        return JsonResponse({'rfqs': [_rfq_payload(rfq, request) for rfq in rfq_list]})
+        return JsonResponse({'rfqs': [payload_for(rfq) for rfq in rfq_list]})
 
     # Group the already-fetched RFQs by Purchase Request. No extra queries: the
     # PR and its line items were select_related / prefetch_related above.
@@ -5153,7 +5465,7 @@ def admin_rfq_responses(request):
         awaiting = sent - received
         activity_stamps = [r.submitted_at or r.sent_at or r.created_at for r in group_rfqs]
         last_activity = max(activity_stamps) if activity_stamps else None
-        rfq_payloads = [_rfq_payload(r, request) for r in group_rfqs]
+        rfq_payloads = [payload_for(r) for r in group_rfqs]
 
         # Second grouping level: category group (task 20). Keyed by category name;
         # a legacy RFQ with no category falls under "Uncategorized".
@@ -5180,6 +5492,7 @@ def admin_rfq_responses(request):
                 'rfq_count': len(rows),
                 'response_count': cat_received,
                 'awaiting_count': len(rows) - cat_received,
+                'splitting_flag_count': sum(1 for r in rows if r['splitting_flag']),
                 'rfqs': rows,
             })
 
@@ -5200,6 +5513,7 @@ def admin_rfq_responses(request):
                 'responses_received': received,
                 'awaiting_response': awaiting,
                 'category_count': len(categories_payload),
+                'splitting_flag_count': sum(1 for r in rfq_payloads if r['splitting_flag']),
                 'status': _pr_rfq_progress_status(sent, received),
                 'last_activity': last_activity.isoformat() if last_activity else None,
             },

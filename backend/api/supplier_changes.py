@@ -32,6 +32,10 @@ def _text(value):
     return '' if value is None else str(value).strip()
 
 
+# Public name: what counts as a real change (the change log's comparison).
+text_value = _text
+
+
 def actor(request):
     """(user, username, role) of the request's signed-in user."""
     user = getattr(request, 'auth_user', None)
@@ -94,6 +98,30 @@ def changes_since_last_decision(supplier):
     if last_decision:
         rows = rows.filter(changed_at__gt=last_decision.changed_at)
     return list(rows.filter(changed_by_role='supplier').order_by('changed_at', 'id'))
+
+
+def new_change_summary():
+    """For every supplier with changes the BAC has not decided on yet:
+    ``{supplier_id: (count, latest changed_at)}``.
+
+    ``count`` counts saves, not fields - rows written by one save share
+    ``changed_at`` - matching the "N new since last BAC decision" badge in the
+    supplier review's Change Log. Two queries for the whole list.
+    """
+    from django.db.models import Max
+
+    last_decision = dict(
+        SupplierChangeLog.objects.filter(event_type=SupplierChangeLog.EVENT_STATUS, changed_by_role='admin')
+        .values('supplier_id').annotate(at=Max('changed_at')).values_list('supplier_id', 'at')
+    )
+    saves = {}
+    for supplier_id, changed_at in (
+        SupplierChangeLog.objects.filter(changed_by_role='supplier').values_list('supplier_id', 'changed_at')
+    ):
+        decided_at = last_decision.get(supplier_id)
+        if decided_at is None or changed_at > decided_at:
+            saves.setdefault(supplier_id, set()).add(changed_at)
+    return {supplier_id: (len(stamps), max(stamps)) for supplier_id, stamps in saves.items()}
 
 
 def describe(row, document_label=lambda key: key.replace('_', ' ').title()) -> str:

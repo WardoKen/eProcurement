@@ -106,6 +106,29 @@ class PublicPostingTests(TestCase):
         )
         self.assertEqual(self.client.get(f'/api/pr/{self.unposted.id}/details/').status_code, 200)
 
+    def test_supplier_dashboard_counts_rfqs_sent_to_them(self):
+        supplier = make_eligible_supplier('Acme Supplies', self.category)
+        other = make_eligible_supplier('Other Supplies', self.category)
+        _login_as(self.client, 'supplier', supplier=supplier)
+        for index, (owner, status, pdf) in enumerate([
+            (supplier, RFQ.STATUS_DRAFT, ''),                             # not sent yet: not received
+            (supplier, RFQ.STATUS_SENT, ''),                              # received, awaiting quotation
+            (supplier, RFQ.STATUS_QUOTATION_RECEIVED, 'rfq-response.pdf'),  # answered, with the BAC
+            (supplier, RFQ.STATUS_COMPLETED, 'rfq-response.pdf'),         # answered, BAC finished
+            (other, RFQ.STATUS_QUOTATION_RECEIVED, 'rfq-response.pdf'),   # another supplier's
+        ], start=1):
+            RFQ.objects.create(
+                purchase_request=self.posted, supplier=owner, rfq_no=f'RFQ-2026-11-001:0{index}',
+                subject='RFQ', message='m', status=status, submitted_pdf=pdf,
+            )
+
+        summary = self.client.get(f'/api/suppliers/{supplier.id}/dashboard/').json()
+        self.assertEqual(summary['received_rfqs'], 3)
+        self.assertEqual(summary['rfqs_awaiting_response'], 1)
+        # Quotations are the uploaded completed RFQs.
+        self.assertEqual(summary['submitted_quotations'], 2)
+        self.assertEqual(summary['pending_quotations'], 1)
+
 
 class LegacyPostingMigrationTests(TestCase):
     def test_old_automatic_stamps_become_history_and_prs_start_unposted(self):

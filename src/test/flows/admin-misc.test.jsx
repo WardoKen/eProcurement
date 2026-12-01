@@ -12,6 +12,11 @@ const baseRoutes = {
   'GET /api/suppliers/': { json: [supplierRow] },
 }
 
+const bacSettings = {
+  enabled: true, notify_new_pr: true, notify_new_supplier: true, notify_supplier_changes: true,
+  notify_quotation_submitted: true, notify_completed_rfq: true, recipient_count: 1,
+}
+
 describe('admin dashboard', () => {
   it('loads the summary, recent PRs and registrations without writing anything', async () => {
     signIn(adminUser)
@@ -141,15 +146,121 @@ describe('PR settings', () => {
       ...baseRoutes,
       'GET /api/admin/pr-notification-settings/': { json: settings },
       'PATCH /api/admin/pr-notification-settings/': ({ body }) => ({ json: body }),
+      'GET /api/admin/bac-notification-settings/': { json: bacSettings },
     })
     const { user } = renderAt('/admin')
-    await user.click(screen.getAllByRole('button', { name: /pr notifications/i })[0])
+    await user.click(screen.getAllByRole('button', { name: /email notifications/i })[0])
 
     await user.click(await screen.findByRole('checkbox', { name: /^matched$/i }))
     await user.click(screen.getByRole('button', { name: /save pr notification settings/i }))
 
     await waitFor(() => expect(api.find('PATCH', '/api/admin/pr-notification-settings/')).toHaveLength(1))
     expect(api.find('PATCH', '/api/admin/pr-notification-settings/')[0].body).toEqual({ ...settings, notify_matched: false })
+  })
+
+  it('saves the BAC Secretariat email settings', async () => {
+    signIn(adminUser)
+    const api = installApi({
+      ...baseRoutes,
+      'GET /api/admin/pr-notification-settings/': { json: { enabled: true, notify_submitted: true, notify_in_review: true, notify_matched: true, notify_approved: true, notify_rejected: true, mute_automatic_transitions: false } },
+      'GET /api/admin/bac-notification-settings/': { json: bacSettings },
+      'PATCH /api/admin/bac-notification-settings/': ({ body }) => ({ json: { ...body, recipient_count: 1 } }),
+    })
+    const { user } = renderAt('/admin')
+    await user.click(screen.getAllByRole('button', { name: /email notifications/i })[0])
+
+    await user.click(await screen.findByRole('checkbox', { name: /quotation submitted/i }))
+    await user.click(screen.getByRole('button', { name: /save bac notification settings/i }))
+
+    await waitFor(() => expect(api.find('PATCH', '/api/admin/bac-notification-settings/')).toHaveLength(1))
+    const editable = Object.fromEntries(Object.entries(bacSettings).filter(([key]) => key !== 'recipient_count'))
+    expect(api.find('PATCH', '/api/admin/bac-notification-settings/')[0].body).toEqual({ ...editable, notify_quotation_submitted: false })
+    expect(await screen.findByText('BAC notification settings saved.')).toBeInTheDocument()
+  })
+
+  it('warns when no admin account has an email address for BAC emails', async () => {
+    signIn(adminUser)
+    installApi({
+      ...baseRoutes,
+      'GET /api/admin/pr-notification-settings/': { json: { enabled: true, notify_submitted: true, notify_in_review: true, notify_matched: true, notify_approved: true, notify_rejected: true, mute_automatic_transitions: false } },
+      'GET /api/admin/bac-notification-settings/': { json: { ...bacSettings, recipient_count: 0 } },
+    })
+    const { user } = renderAt('/admin')
+    await user.click(screen.getAllByRole('button', { name: /email notifications/i })[0])
+
+    expect(await screen.findByText(/no active admin account has an email address/i)).toBeInTheDocument()
+  })
+})
+
+describe('my profile', () => {
+  const adminProfile = { id: 1, username: 'bac', role: 'admin', full_name: '', email: '', unit_office: '', receives_bac_emails: false }
+  const buyerProfile = { id: 2, username: 'enduser1', role: 'buyer', full_name: 'Ana Cruz', email: 'ana@ctu.edu.ph', unit_office: 'ICT Office' }
+
+  it('lets the BAC Secretariat add the email that BAC activity emails go to', async () => {
+    signIn(adminUser)
+    const api = installApi({
+      ...baseRoutes,
+      'GET /api/account/profile/': { json: adminProfile },
+      'PATCH /api/account/profile/': ({ body }) => ({ json: { ...adminProfile, ...body, receives_bac_emails: Boolean(body.email) } }),
+    })
+    const { user } = renderAt('/admin')
+    await user.click(screen.getAllByRole('button', { name: /my profile/i })[0])
+
+    expect(await screen.findByText(/add an email address to receive bac activity emails/i)).toBeInTheDocument()
+    await user.type(screen.getByRole('textbox', { name: /full name/i }), 'Maria Santos')
+    await user.type(screen.getByRole('textbox', { name: /email/i }), 'bac@ctu.edu.ph')
+    await user.click(screen.getByRole('button', { name: /save profile/i }))
+
+    await waitFor(() => expect(api.find('PATCH', '/api/account/profile/')).toHaveLength(1))
+    expect(api.find('PATCH', '/api/account/profile/')[0].body).toEqual({ full_name: 'Maria Santos', email: 'bac@ctu.edu.ph', unit_office: '' })
+    expect(await screen.findByText('Profile saved.')).toBeInTheDocument()
+    expect(screen.queryByText(/add an email address to receive bac activity emails/i)).not.toBeInTheDocument()
+    // The top bar and the stored session show the new name.
+    expect(screen.getAllByText('Maria Santos').length).toBeGreaterThan(0)
+    expect(JSON.parse(window.sessionStorage.getItem('eProcureUser')).full_name).toBe('Maria Santos')
+  })
+
+  it('shows field errors from the server', async () => {
+    signIn(buyerUser)
+    installApi({
+      'GET /api/pr/list/': { json: [] },
+      'GET /api/account/profile/': { json: buyerProfile },
+      'PATCH /api/account/profile/': { status: 400, json: { message: 'Please correct the highlighted fields.', errors: { email: 'Another account already uses this email address.' } } },
+    })
+    const { user } = renderAt('/enduser')
+    await user.click(screen.getAllByRole('button', { name: /my profile/i })[0])
+
+    await user.click(await screen.findByRole('button', { name: /save profile/i }))
+
+    expect(await screen.findByText('Another account already uses this email address.')).toBeInTheDocument()
+    expect(screen.getByRole('textbox', { name: /email/i })).toHaveAttribute('aria-invalid', 'true')
+  })
+
+  it('lets an End User change their password', async () => {
+    signIn(buyerUser)
+    const api = installApi({
+      'GET /api/pr/list/': { json: [] },
+      'GET /api/account/profile/': { json: buyerProfile },
+      'POST /api/account/password/': { json: { success: true, message: 'Your password has been changed.' } },
+    })
+    const { user } = renderAt('/enduser')
+    await user.click(screen.getAllByRole('button', { name: /my profile/i })[0])
+
+    await user.type(await screen.findByLabelText(/current password/i), 'old-password')
+    await user.type(screen.getByLabelText(/^new password/i), 'new-password-123')
+    await user.type(screen.getByLabelText(/confirm new password/i), 'different-123')
+    await user.click(screen.getByRole('button', { name: /change password/i }))
+    expect(await screen.findByText('The new passwords do not match.')).toBeInTheDocument()
+    expect(api.find('POST', '/api/account/password/')).toHaveLength(0)
+
+    await user.clear(screen.getByLabelText(/confirm new password/i))
+    await user.type(screen.getByLabelText(/confirm new password/i), 'new-password-123')
+    await user.click(screen.getByRole('button', { name: /change password/i }))
+
+    await waitFor(() => expect(api.find('POST', '/api/account/password/')).toHaveLength(1))
+    expect(api.find('POST', '/api/account/password/')[0].body).toEqual({ current_password: 'old-password', new_password: 'new-password-123' })
+    expect(await screen.findByText('Your password has been changed.')).toBeInTheDocument()
+    expect(screen.getByLabelText(/current password/i)).toHaveValue('')
   })
 })
 
@@ -210,7 +321,7 @@ describe('end user dashboard', () => {
     expect(await screen.findByRole('heading', { level: 1, name: /no purchase requests yet/i })).toBeInTheDocument()
   })
 
-  it('groups navigation into Overview and Purchase Requests', async () => {
+  it('groups navigation into Overview, Purchase Requests and Account', async () => {
     signIn(buyerUser)
     installApi({ 'GET /api/pr/list/': { json: [] } })
     renderAt('/enduser')
@@ -219,6 +330,7 @@ describe('end user dashboard', () => {
     expect(within(nav).getAllByRole('group').map((group) => group.getAttribute('aria-labelledby') && within(group).getAllByRole('button').map((b) => b.textContent.trim()))).toEqual([
       ['Dashboard'],
       ['Submit a PR', 'Live Status'],
+      ['My profile'],
     ])
     expect(within(nav).queryByRole('button', { name: 'Help & FAQ' })).not.toBeInTheDocument()
   })
@@ -274,7 +386,7 @@ describe('dashboard KPI tiles', () => {
 
     const queue = await screen.findByRole('region', { name: 'Waiting on the BAC' })
     expect(within(queue).getByText('1 Purchase Request needs a PR number')).toBeInTheDocument()
-    expect(within(queue).getByText('1 supplier registration is waiting for evaluation')).toBeInTheDocument()
+    expect(within(queue).getByText('1 supplier is waiting for evaluation')).toBeInTheDocument()
     // 5 RFQs sent, 2 with a quotation.
     expect(within(queue).getByText('3 RFQs are still awaiting a quotation')).toBeInTheDocument()
 

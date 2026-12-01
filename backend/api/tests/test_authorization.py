@@ -628,6 +628,36 @@ class LoginSessionTests(TestCase):
         response = self.client.get(f'/api/suppliers/{supplier.id}/profile/')
         self.assertEqual(response.status_code, 200)
 
+    def _supplier_login(self):
+        return self.client.post(
+            '/api/login/',
+            data=json.dumps({'username': 'suppdemo', 'password': 'Sup3rSecret!', 'role': 'supplier'}),
+            content_type='application/json',
+        )
+
+    def test_first_login_links_the_account_so_profile_edits_do_not_unlink_it(self):
+        # Before the link existed, changing the supplier's email and contact
+        # person locked the supplier out ("Supplier account not linked").
+        supplier = Supplier.objects.create(
+            company_name='Jane Co', email='suppdemo@example.com', contact_person='Jane Doe', status='Approved',
+        )
+        self.assertEqual(self._supplier_login().json()['user']['supplier_id'], supplier.id)
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.supplier_id, supplier.id)
+
+        Supplier.objects.filter(id=supplier.id).update(email='sales@janeco.ph', contact_person='Someone Else')
+        self.client.logout()
+        self.assertEqual(self._supplier_login().json()['user']['supplier_id'], supplier.id)
+
+    def test_the_old_match_never_takes_a_supplier_linked_to_another_account(self):
+        taken = Supplier.objects.create(company_name='Taken Co', email='suppdemo@taken.ph', status='Approved')
+        User.objects.create(username='owner', password_hash='x', role=self.role, supplier=taken)
+
+        payload = self._supplier_login().json()['user']
+        self.assertIsNone(payload.get('supplier_id'))
+        self.user.refresh_from_db()
+        self.assertIsNone(self.user.supplier_id)
+
     def test_logout_invalidates_the_session(self):
         Supplier.objects.create(company_name='Jane Co', email='suppdemo@example.com', status='Approved')
         self.client.post(
