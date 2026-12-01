@@ -671,7 +671,7 @@ const FAQ = () => (
 
           <details className="faq-item">
             <summary><strong>My account is showing "Pending Review". What does this mean?</strong></summary>
-            <p>Your registration is waiting to be verified by the BAC. Once it is approved, you'll receive an email at your registered address and can start receiving RFQs. If your status changes to "For Compliance", the BAC needs additional or corrected documents - contact the BAC office for the details.</p>
+            <p>Your registration, or a change to your profile, is waiting to be verified by the BAC. Any change you make after approval (company details, contact information, categories or a resubmitted document) goes back to the BAC for review, and you won't see new opportunities until it is approved; RFQs you already received are not affected. Once it is approved, you'll receive an email at your registered address and can start receiving RFQs. If your status changes to "For Compliance", the BAC needs additional or corrected documents - contact the BAC office for the details.</p>
           </details>
 
           <details className="faq-item">

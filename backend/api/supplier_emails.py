@@ -18,6 +18,7 @@ import logging
 from django.conf import settings
 from django.core.mail import EmailMessage
 
+from .mail import send_with_retry
 from .models import SupplierChangeLog, User
 from .supplier_changes import describe
 from .supplier_registration import REQUIRED_DOCUMENTS
@@ -45,7 +46,7 @@ def _send(subject, lines, recipients, log_context):
         from_email=settings.DEFAULT_FROM_EMAIL, to=recipients,
     )
     try:
-        return email.send(fail_silently=False) > 0
+        return send_with_retry(email)
     except Exception:
         logger.exception('Failed to send %s email', log_context)
         return False

@@ -14,12 +14,16 @@ the capstone proposal:
 
 - **Admin (BAC Secretariat)** - reviews and manages Purchase Requests,
   verifies and approves suppliers, generates and sends RFQs, and configures
-  system-wide settings (PR numbering format, status notification emails).
+  system-wide settings (PR numbering format, email notifications).
 - **Supplier / Vendor** - registers with eligibility documents, sees
   procurement opportunities matched to their registered categories, and
   submits quotations against RFQs.
 - **End User / Buyer** - staff in a requesting office who upload Purchase
   Requests and track their status through review, matching, and approval.
+
+Admin and End User accounts manage their own name, email, unit/office and
+password under **My profile**; suppliers manage their company details under
+**Profile** in the supplier portal.
 
 ## Local setup - backend
 
@@ -93,6 +97,7 @@ the capstone proposal:
        username='admin',
        password_hash=hash_password('changeme'),
        full_name='BAC Secretariat',
+       email='bac@example.edu',  # where BAC activity emails go
        role=Role.objects.get(name='admin'),
        is_active=True,
    )
@@ -100,7 +105,12 @@ the capstone proposal:
 
    Log in with that username/password from the frontend's login screen
    (selecting the Admin role). From there, that account can create further
-   admin/buyer/supplier accounts normally through the UI.
+   admin/buyer/supplier accounts normally through the UI, and change its own
+   email and password under **My profile**.
+
+   For local testing you can instead create the three test accounts with
+   `python manage.py seed_test_accounts` - see
+   [`TEST_ACCOUNTS.md`](TEST_ACCOUNTS.md).
 
 ## Local setup - frontend
 
@@ -138,7 +148,7 @@ to get started. Summary:
 | `DJANGO_ALLOWED_HOSTS` | Hostnames Django will serve | Defaults to `127.0.0.1,localhost` |
 | `DJANGO_USE_SQLITE` | Use SQLite instead of MySQL | Defaults to `1` (SQLite, no DB setup needed) |
 | `DB_NAME` / `DB_USER` / `DB_PASSWORD` / `DB_HOST` / `DB_PORT` | MySQL connection details | Ignored entirely unless `DJANGO_USE_SQLITE=0` |
-| `EMAIL_BACKEND` / `EMAIL_HOST` / `EMAIL_HOST_USER` / `EMAIL_HOST_PASSWORD` / `EMAIL_PORT` / `EMAIL_USE_TLS` / `DEFAULT_FROM_EMAIL` | SMTP settings for RFQ dispatch and PR status notification emails | Defaults to Django's console backend - emails print to the terminal instead of actually sending, nothing breaks |
+| `EMAIL_BACKEND` / `EMAIL_HOST` / `EMAIL_HOST_USER` / `EMAIL_HOST_PASSWORD` / `EMAIL_PORT` / `EMAIL_USE_TLS` / `DEFAULT_FROM_EMAIL` | SMTP settings for every email: RFQ dispatch, PR status updates, BAC activity alerts, supplier approval, and account setup / password reset | Defaults to Django's console backend - emails print to the terminal instead of actually sending, nothing breaks |
 | `FRONTEND_ORIGIN` | Origin(s) allowed to make credentialed (cookie) requests | Defaults to `http://localhost:5173,http://127.0.0.1:5173` |
 | `SESSION_COOKIE_SAMESITE` / `SESSION_COOKIE_SECURE` | Cross-site session cookie behavior | Default to `None` / `true`, which is required for the frontend and backend on different hostnames (true even for `localhost` vs `127.0.0.1` locally) |
 | `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` / `AWS_REGION` | Credentials for AWS Textract, which powers PR upload OCR extraction | **PR upload will fail without these.** Worse, on the main upload endpoint this currently surfaces as an unhandled server error rather than a clean message - see Known limitations |
@@ -149,7 +159,11 @@ to get started. Summary:
   with their business details, the categories of goods/services they
   offer, and required compliance documents. BAC Secretariat reviews each
   registration and its documents before the supplier is marked eligible to
-  receive RFQs.
+  receive RFQs. After approval, **any change a supplier makes to their
+  profile** (a field, their categories, or a resubmitted document) sends
+  the account back to Pending Review until the BAC approves it again; every
+  change is kept in the supplier's Change Log. Suppliers waiting on the BAC
+  are listed first under Suppliers and counted on its tab.
 - **PR upload with OCR extraction.** Requesting-office staff upload a scanned
   or digital Purchase Request; the system extracts the header details, line
   items, and signatories automatically instead of requiring manual
@@ -163,7 +177,17 @@ to get started. Summary:
   required.
 - **RFQ generation & email dispatch.** BAC can generate a Request for
   Quotation per matched supplier group directly from a PR and send it by
-  email; suppliers respond with quotations through their own portal.
+  email; suppliers respond with quotations through their own portal, where
+  the RFQs tab counts the RFQs still waiting for their response.
+- **Mode of procurement checks.** Issuing an RFQ under Small Value
+  Procurement is blocked when the PR's ABC is above the ₱2M ceiling, and
+  flagged as **possible contract splitting** when other PRs from the same
+  office, for the same category, already issued under SVP in the same
+  calendar year bring the combined amount over the ceiling. A flagged RFQ
+  can still be issued with a written BAC justification. Under RFQs and
+  responses, flagged RFQs (and the earlier PRs counted in the flag) are
+  marked, can be filtered with **Possible Splitting**, and are listed in the
+  CSV export.
 - **PR status email notifications.** Buyers are notified by email as their
   PR moves through review, matching, approval, or rejection. This is
   **admin-configurable per status** - each transition's email can be
@@ -171,6 +195,11 @@ to get started. Summary:
   automatic status-change emails that fire while BAC is actively
   re-categorizing a PR's items (an explicit status change always still
   notifies, regardless of that switch).
+- **BAC activity email notifications.** Every active admin account with an
+  email address is emailed when an End User submits a PR, a supplier
+  registers, a supplier changes their profile, a supplier submits a
+  quotation, or a supplier uploads a completed RFQ. Each alert can be
+  turned off separately.
 - **Admin reporting dashboard.** A summary view of PR and RFQ activity -
   status breakdowns, monthly PR volume, RFQ response rates - with CSV
   export of suppliers and Purchase Requests, filterable by status,
@@ -178,13 +207,17 @@ to get started. Summary:
 
 ## Admin settings
 
-Two configuration panels live under **Settings** in the admin sidebar:
+Two configuration pages live under **Settings** in the admin navigation:
 
-- **PR Numbering** - controls the PR number format described above
+- **PR numbering** - controls the PR number format described above
   (prefix, date granularity, digit count, reset schedule).
-- **PR Notifications** - controls which PR status changes trigger an
-  email, the master on/off switch, and the "mute automatic transitions"
-  option described above.
+- **Email notifications** - two panels:
+  - **End User Status Emails** - which PR status changes email the End
+    User, the master on/off switch, and the "mute automatic transitions"
+    option described above.
+  - **BAC Secretariat Emails** - which activities email the BAC, with a
+    master switch. It warns when no active admin account has an email
+    address; add one under **My profile**.
 
 Both exist so BAC Secretariat can adjust these behaviors themselves without
 a code change - worth knowing about before testing the system, since they

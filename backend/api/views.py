@@ -4,7 +4,6 @@ import json
 import logging
 import re
 import secrets
-import smtplib
 import sys
 import time
 import zoneinfo
@@ -55,6 +54,7 @@ from .models import PurchaseRequest, PurchaseRequestItem, PRNumberSequence, PRNu
 from .models import PRAuditLog, PRPostingLog, SupplierChangeLog
 from .auth import require_auth
 from . import bac_emails, pr_changes, pr_posting, signature_review, supplier_changes, supplier_emails, supplier_scoring
+from .mail import send_with_retry
 from .rfq import procurement_checks
 from .file_validation import UploadKind, FileValidationError, validate_upload
 from .supplier_registration import (
@@ -1535,7 +1535,7 @@ def _send_pr_email(pr, user, subject, body_lines) -> bool:
         to=[user.email],
     )
     try:
-        return email.send(fail_silently=False) > 0
+        return send_with_retry(email)
     except Exception:
         logger.exception("Failed to send PR email for PR %s", pr_label)
         return False
@@ -2028,32 +2028,8 @@ def register(request):
 # Longer than a reset link (30 minutes): a new user may not read it right away.
 ACCOUNT_SETUP_TOKEN_TTL = timedelta(days=3)
 
-# A slow or dropped connection to the mail server is worth one more try. An
-# authentication, sender or recipient error would fail the same way again, so
-# those are not retried. (smtplib's own errors subclass OSError, which is why
-# this lists the network cases instead of catching OSError.)
-_TRANSIENT_EMAIL_ERRORS = (
-    TimeoutError, ConnectionError, smtplib.SMTPServerDisconnected, smtplib.SMTPConnectError,
-)
-EMAIL_SEND_ATTEMPTS = 2
-EMAIL_RETRY_DELAY_SECONDS = 1.0
-
-
-def _send_email(email, *, attempts=EMAIL_SEND_ATTEMPTS) -> bool:
-    """Send ``email``, retrying a transient network failure. Returns whether the
-    mail server accepted it; raises the last error if every attempt failed."""
-    for attempt in range(1, attempts + 1):
-        try:
-            return email.send(fail_silently=False) > 0
-        except _TRANSIENT_EMAIL_ERRORS as error:
-            if attempt == attempts:
-                raise
-            logger.warning(
-                'Email to %s failed (%s: %s); retrying (attempt %d of %d)',
-                ', '.join(email.to), type(error).__name__, error, attempt + 1, attempts,
-            )
-            time.sleep(EMAIL_RETRY_DELAY_SECONDS)
-    return False
+# Every email retries a dropped connection once (api/mail.py).
+_send_email = send_with_retry
 
 
 def _issue_account_setup_token(user) -> str:
@@ -2712,7 +2688,11 @@ def _rfq_stats():
     sent_rfqs = RFQ.objects.filter(sent_at__isnull=False).annotate(quotation_count=Count('quotations'))
     aggregates = sent_rfqs.aggregate(
         total_sent=Count('id'),
-        with_response=Count('id', filter=Q(quotation_count__gt=0)),
+        # Answered = a quotation was submitted, or the supplier uploaded the
+        # completed RFQ (which sets the status without a Quotation row) - the
+        # same rule the Procurement Activity Summary uses.
+        with_response=Count('id', filter=Q(quotation_count__gt=0) | Q(
+            status__in=(RFQ.STATUS_QUOTATION_RECEIVED, RFQ.STATUS_COMPLETED))),
         avg_quotations=Avg('quotation_count'),
     )
     return {
@@ -3358,7 +3338,7 @@ def _send_supplier_approved_email(supplier) -> bool:
         to=[recipient],
     )
     try:
-        return email.send(fail_silently=False) > 0
+        return send_with_retry(email)
     except Exception:
         logger.exception('Failed to send approval email to supplier %s', supplier.id)
         return False
@@ -4894,8 +4874,9 @@ def admin_rfq(request, pr_id):
             if pdf_path.is_file():
                 email.attach_file(pdf_path, mimetype='application/pdf')
         try:
-            email.send(fail_silently=False)
+            send_with_retry(email)
         except Exception:
+            logger.exception('Failed to send RFQ %s to supplier', rfq.rfq_no or rfq.id)
             return json_error("RFQ could not be sent. Please verify the supplier's email address and email configuration.", 502)
 
         rfq.status = RFQ.STATUS_SENT

@@ -70,6 +70,23 @@ class AdminEndpointAuthTests(TestCase):
         self.assertEqual(len(payload['pr_monthly_volume']), 6)
         self.assertIn('total_sent', payload['rfq_stats'])
 
+    def test_rfq_stats_count_a_completed_rfq_upload_as_a_response(self):
+        # The supplier's completed-RFQ upload sets the status without a
+        # Quotation row; the dashboard must still count it as answered.
+        from django.utils import timezone
+        from api.models import RFQ
+
+        pr = PurchaseRequest.objects.create(entity_name='CTU Tuburan Campus', pr_no='2026-12-001')
+        supplier = Supplier.objects.create(company_name='Acme', email='acme@example.com', status='Approved')
+        for number, status in (('01', RFQ.STATUS_QUOTATION_RECEIVED), ('02', RFQ.STATUS_SENT)):
+            RFQ.objects.create(
+                rfq_no=f'RFQ-2026-12-001:{number}', purchase_request=pr, supplier=supplier,
+                subject='RFQ', message='Please quote', status=status, sent_at=timezone.now(),
+            )
+        _login_as(self.client, 'admin')
+        stats = self.client.get('/api/admin/dashboard-summary/').json()['rfq_stats']
+        self.assertEqual((stats['total_sent'], stats['with_response']), (2, 1))
+
     def test_session_for_a_deleted_or_deactivated_user_is_rejected(self):
         role = Role.objects.get_or_create(name='admin')[0]
         user = User.objects.create(username='ghost-admin', password_hash='x', role=role, is_active=True)
@@ -880,7 +897,7 @@ class EndUserWelcomeEmailTests(TestCase):
         from unittest.mock import patch
 
         with patch('api.views.EmailMessage.send', side_effect=[TimeoutError('timed out'), 1]) as send, \
-                patch('api.views.time.sleep'), self.assertLogs('api.views', level='WARNING'):
+                patch('api.mail.time.sleep'), self.assertLogs('api.mail', level='WARNING'):
             response = self._create()
 
         self.assertEqual(send.call_count, 2)
@@ -891,7 +908,7 @@ class EndUserWelcomeEmailTests(TestCase):
         from unittest.mock import patch
 
         with patch('api.views.EmailMessage.send', side_effect=smtplib.SMTPAuthenticationError(535, b'bad')) as send, \
-                patch('api.views.time.sleep'), self.assertLogs('api.views', level='ERROR'):
+                patch('api.mail.time.sleep'), self.assertLogs('api.views', level='ERROR'):
             response = self._create()
 
         self.assertEqual(send.call_count, 1)
@@ -901,7 +918,7 @@ class EndUserWelcomeEmailTests(TestCase):
         from unittest.mock import patch
 
         with patch('api.views.EmailMessage.send', side_effect=TimeoutError('timed out')) as send, \
-                patch('api.views.time.sleep'), self.assertLogs('api.views', level='WARNING'):
+                patch('api.mail.time.sleep'), self.assertLogs('api.views', level='WARNING'):
             response = self._create()
 
         self.assertEqual(send.call_count, 2)

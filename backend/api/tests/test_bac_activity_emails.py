@@ -224,6 +224,25 @@ class SupplierResponseEmailTests(BacActivityEmailTestCase):
         email = self.assertOneBacEmail('Completed RFQ replaced')
         self.assertIn('replaced the completed RFQ', email.body)
 
+    def test_completed_rfq_alert_retries_a_dropped_connection(self):
+        import smtplib
+        from django.core.mail import EmailMessage
+
+        real_send = EmailMessage.send
+        attempts = []
+
+        def flaky_send(message, *args, **kwargs):
+            attempts.append(message.subject)
+            if len(attempts) == 1:
+                raise smtplib.SMTPServerDisconnected('Connection unexpectedly closed')
+            return real_send(message, *args, **kwargs)
+
+        with patch('django.core.mail.EmailMessage.send', flaky_send), patch('api.mail.time.sleep'):
+            self.assertEqual(self._upload().status_code, 200)
+
+        self.assertOneBacEmail('Completed RFQ received')
+        self.assertEqual(len(attempts), 2)
+
     def test_completed_rfq_toggle_off_sends_nothing(self):
         self._settings(notify_completed_rfq=False)
         self.assertEqual(self._upload().status_code, 200)

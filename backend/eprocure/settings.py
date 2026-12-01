@@ -1,4 +1,5 @@
 import os
+import sys
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -99,6 +100,37 @@ DEFAULT_FROM_EMAIL = os.getenv('DEFAULT_FROM_EMAIL', 'BAC Secretariat <no-reply@
 # Seconds to wait on the SMTP server, so an unreachable mail server cannot
 # hang the request that sends (e.g. approving a supplier).
 EMAIL_TIMEOUT = int(os.getenv('EMAIL_TIMEOUT', '15'))
+
+# The app's warnings and errors (a failed email, an OCR outage) go to the
+# console and to backend/logs/eprocure.log, so a missed email can still be
+# explained after the server restarts. The file rotates at 1 MB, keeping 3.
+LOG_DIR = BASE_DIR / 'logs'
+LOG_DIR.mkdir(exist_ok=True)
+LOGGING = {
+    'version': 1,
+    'disable_existing_loggers': False,
+    'formatters': {
+        'timestamped': {'format': '{asctime} {levelname} {name}: {message}', 'style': '{'},
+    },
+    'handlers': {
+        'console': {'class': 'logging.StreamHandler', 'formatter': 'timestamped'},
+        'file': {
+            'class': 'logging.handlers.RotatingFileHandler',
+            'filename': LOG_DIR / 'eprocure.log',
+            'maxBytes': 1_000_000,
+            'backupCount': 3,
+            'encoding': 'utf-8',
+            'formatter': 'timestamped',
+        },
+    },
+    'loggers': {
+        # Test runs fail emails on purpose; they stay out of the real log file.
+        'api': {
+            'handlers': ['console'] if 'test' in sys.argv[1:2] else ['console', 'file'],
+            'level': 'WARNING', 'propagate': False,
+        },
+    },
+}
 
 CORS_ALLOW_ALL_ORIGINS = False
 CORS_ALLOWED_ORIGINS = [
