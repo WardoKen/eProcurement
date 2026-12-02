@@ -81,7 +81,16 @@ else:
             'PORT': os.getenv('DB_PORT', '3306'),
             'OPTIONS': {
                 'init_command': "SET sql_mode='STRICT_TRANS_TABLES'",
+                # Railway's public TCP proxy can take several seconds to pass
+                # on MySQL's greeting; a short client default drops the
+                # connection mid-handshake ("Lost connection ... reading
+                # initial communication packet").
+                'connect_timeout': int(os.getenv('DB_CONNECT_TIMEOUT', '30')),
             },
+            # Reuse a connection across requests instead of paying the slow
+            # handshake every time.
+            'CONN_MAX_AGE': int(os.getenv('DB_CONN_MAX_AGE', '60')),
+            'CONN_HEALTH_CHECKS': True,
         }
     }
 
