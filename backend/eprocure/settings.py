@@ -13,6 +13,12 @@ DEBUG = os.getenv('DJANGO_DEBUG', 'True').lower() in ('1', 'true', 'yes')
 
 ALLOWED_HOSTS = os.getenv('DJANGO_ALLOWED_HOSTS', '127.0.0.1,localhost').split(',')
 
+# Render ends HTTPS at its proxy and forwards plain HTTP, marking the original
+# scheme in X-Forwarded-Proto. Trusting that header lets build_absolute_uri()
+# return https:// upload links, which an https frontend can embed without the
+# browser blocking them as mixed content.
+SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+
 INSTALLED_APPS = [
     'django.contrib.admin',
     'django.contrib.auth',
