@@ -101,6 +101,15 @@ TIME_ZONE = 'UTC'
 USE_I18N = True
 USE_TZ = True
 
+# Uploaded files are also kept in this S3 bucket when it is set, so they
+# survive a host whose disk is wiped on redeploy (see api/file_store.py).
+# Uses the same AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY as Textract. Tests
+# never touch S3.
+_RUNNING_TESTS = 'test' in sys.argv[1:2] or 'pytest' in sys.modules
+UPLOADS_S3_BUCKET = '' if _RUNNING_TESTS else os.getenv('AWS_STORAGE_BUCKET_NAME', '').strip()
+UPLOADS_S3_REGION = os.getenv('AWS_S3_REGION') or os.getenv('AWS_REGION') or ''
+UPLOADS_S3_PREFIX = os.getenv('AWS_S3_PREFIX', 'uploads/')
+
 STATIC_URL = '/static/'
 STATIC_ROOT = BASE_DIR / 'staticfiles'
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'

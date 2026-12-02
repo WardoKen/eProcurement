@@ -225,25 +225,34 @@ change how the PR/RFQ flow behaves.
 
 ## Deployment notes
 
-Based on what's actually in this repo (no deployment scripts or hosting
-config are committed beyond the two files below, so treat the exact
-dashboard settings as something you'll configure manually, not as
-pre-verified steps):
+The live setup is a Vercel frontend, a Render backend (free plan) and a
+Railway MySQL database. The dashboard settings below are configured by hand;
+only `vercel.json` and `backend/Procfile` are committed.
 
-- **Frontend - Vercel.** A standard Vite project; Vercel's framework
-  auto-detection picks up `npm run build` (output directory `dist/`, per
-  `package.json` and `vite.config.js`). Set `VITE_API_BASE_URL` as a Vercel
-  project environment variable pointing at the deployed backend URL.
-- **Backend - Render (or similar).** `backend/Procfile` defines the
-  production start command (`web: gunicorn eprocure.wsgi`), and
-  `backend/requirements.txt` is the dependency list to install. On a
-  platform like Render, set the service's root/build directory to
-  `backend/`, and set every variable from the table above in the service's
-  environment settings (with `DJANGO_DEBUG=False` and `DJANGO_USE_SQLITE=0`
-  in production).
-- **Database - Railway or Render MySQL.** Point `DB_HOST` / `DB_NAME` /
-  `DB_USER` / `DB_PASSWORD` / `DB_PORT` at a managed MySQL instance from
-  either provider.
+- **Frontend - Vercel.** A standard Vite project (`npm run build`, output
+  `dist/`). `vercel.json` sends every path to `index.html` so refreshing a
+  page or following an emailed link does not 404. Set `VITE_API_BASE_URL` to
+  the backend URL with no trailing slash; Vite bakes it in at build time, so
+  redeploy after changing it.
+- **Backend - Render.** Root directory `backend/`, build command
+  `pip install -r requirements.txt`, start command
+  `python manage.py migrate && gunicorn eprocure.wsgi --bind 0.0.0.0:$PORT`
+  (Render ignores the Procfile). Set the variables from
+  `backend/.env.example`, with `DJANGO_DEBUG=False`, `DJANGO_USE_SQLITE=0`,
+  `DJANGO_ALLOWED_HOSTS` set to the Render hostname and `FRONTEND_ORIGIN` set
+  to the Vercel URL with no trailing slash.
+- **Database - Railway MySQL.** Use the public TCP proxy host and port (from
+  `MYSQL_PUBLIC_URL`), not `mysql.railway.internal`, and keep the database in
+  the same region as the backend: across continents the proxy was slow
+  enough to drop connections mid-handshake.
+- **Uploads - S3.** Render's free plan wipes the disk on redeploy and sleep.
+  Set `AWS_STORAGE_BUCKET_NAME` (and `AWS_S3_REGION` if the bucket is not in
+  `AWS_REGION`) to keep every upload in S3 as well; see
+  `backend/api/file_store.py`.
+- **Email.** Render's free plan is understood to block outgoing SMTP (not yet
+  tested here), so Gmail sending likely needs a
+  paid instance; until then `EMAIL_BACKEND` stays on the console backend and
+  emails appear in Render's log.
 
 ## Known limitations
 

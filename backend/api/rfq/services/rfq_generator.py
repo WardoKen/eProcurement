@@ -9,6 +9,7 @@ from django.conf import settings
 from django.template.loader import render_to_string
 from xhtml2pdf import pisa
 
+from api import file_store
 from api.rfq.procurement_modes import normalize_procurement_mode
 
 
@@ -104,6 +105,7 @@ def generate_rfq_pdf(rfq) -> tuple[str, str]:
 
     if pisa_status.err:
         raise ValueError('PDF generation failed.')
+    file_store.push(output_path)
 
     public_path = f'/uploads/rfq/{safe_name}'
     return public_path, str(output_path)

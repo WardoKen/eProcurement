@@ -53,7 +53,7 @@ from .models import Role, Supplier, User, SupplierDocument, Category, SupplierCa
 from .models import PurchaseRequest, PurchaseRequestItem, PRNumberSequence, PRNumberFormat, PRNotificationSettings, Quotation, Notification, RFQ, RFQItem
 from .models import PRAuditLog, PRPostingLog, SupplierChangeLog
 from .auth import require_auth
-from . import bac_emails, pr_changes, pr_posting, signature_review, supplier_changes, supplier_emails, supplier_scoring
+from . import bac_emails, file_store, pr_changes, pr_posting, signature_review, supplier_changes, supplier_emails, supplier_scoring
 from .mail import send_with_retry
 from .rfq import procurement_checks
 from .file_validation import UploadKind, FileValidationError, validate_upload
@@ -162,12 +162,14 @@ def _write_sigcheck(filename: str, regions: dict, result: dict) -> None:
         with open(_sigcheck_path(filename), 'w', encoding='utf-8') as handle:
             json.dump(payload, handle)
     except OSError:
-        pass
+        return
+    file_store.push(_sigcheck_path(filename))
 
 
 def _read_sigcheck(filename: str) -> dict | None:
     if not filename:
         return None
+    file_store.pull(_sigcheck_path(filename))
     try:
         with open(_sigcheck_path(filename), encoding='utf-8') as handle:
             data = json.load(handle)
@@ -195,7 +197,8 @@ def _write_textract_blocks(filename: str, blocks) -> None:
         with open(_textract_path(filename), 'w', encoding='utf-8') as handle:
             json.dump({'Blocks': blocks}, handle)
     except OSError:
-        pass
+        return
+    file_store.push(_textract_path(filename))
 
 
 def _extract_path(filename: str) -> Path:
@@ -218,12 +221,14 @@ def _write_extract_sidecar(filename: str, fields: dict) -> None:
         with open(_extract_path(filename), 'w', encoding='utf-8') as handle:
             json.dump(payload, handle, cls=DjangoJSONEncoder)
     except (OSError, TypeError, ValueError):
-        pass
+        return
+    file_store.push(_extract_path(filename))
 
 
 def _read_extract_sidecar(filename: str):
     if not filename:
         return None
+    file_store.pull(_extract_path(filename))
     try:
         with open(_extract_path(filename), encoding='utf-8') as handle:
             data = json.load(handle)
@@ -235,6 +240,7 @@ def _read_extract_sidecar(filename: str):
 def _read_textract_blocks(filename: str):
     if not filename:
         return None
+    file_store.pull(_textract_path(filename))
     try:
         with open(_textract_path(filename), encoding='utf-8') as handle:
             data = json.load(handle)
@@ -247,7 +253,7 @@ def _read_textract_blocks(filename: str):
 def run_signature_validation(filename: str, textract_blocks, names: dict) -> dict:
     """Analyse the uploaded document and persist the regions + result sidecar."""
     file_path = UPLOADS_DIR / Path(str(filename or '')).name
-    if not file_path.is_file():
+    if not file_store.pull(file_path):
         return signature_detection.blank_result(names)
     _write_textract_blocks(filename, textract_blocks)
     result = signature_detection.analyze(file_path, textract_blocks, names=names)
@@ -262,7 +268,7 @@ def recheck_signature_validation(filename: str, names: dict) -> dict:
     document is located exactly as it was the first time.
     """
     file_path = UPLOADS_DIR / Path(str(filename or '')).name
-    if not file_path.is_file():
+    if not file_store.pull(file_path):
         return signature_detection.blank_result(names)
     sidecar = _read_sigcheck(filename)
     if sidecar and sidecar.get('regions'):
@@ -294,7 +300,7 @@ def _signature_guard(filename: str, names: dict, confirmations=frozenset()):
     nothing to check, and nothing for the BAC to review.
     """
     file_path = UPLOADS_DIR / Path(str(filename or '')).name
-    if not filename or not file_path.is_file():
+    if not filename or not file_store.pull(file_path):
         return {
             'success': False,
             'error': (
@@ -695,6 +701,7 @@ def upload_file(request):
     with open(file_path, 'wb') as dest:
         for chunk in file.chunks():
             dest.write(chunk)
+    file_store.push(file_path)
 
     # The saved file is deliberately kept on an OCR outage: the document is
     # fine, the service is not. Returning its filename/URL lets the Buyer fall
@@ -726,7 +733,7 @@ def upload_file(request):
             except ValueError:
                 pass
     if not is_purchase_request_document(document, parsed):
-        file_path.unlink(missing_ok=True)
+        file_store.remove(file_path)
         return json_error('This file does not appear to be a Purchase Request. Upload a PR document.', 422)
 
     auto_filled = auto_fill_service.populate(parsed)
@@ -769,7 +776,7 @@ def pr_recheck_signatures(request):
     filename = str(data.get('filename') or data.get('sourceFilename') or '').strip()
     if not filename:
         return json_error('A source document filename is required.', 400)
-    if not (UPLOADS_DIR / Path(filename).name).is_file():
+    if not file_store.pull(UPLOADS_DIR / Path(filename).name):
         return json_error('The uploaded document could not be found. Please re-upload it.', 404)
 
     names = _signatory_names(data.get('fields') or data)
@@ -799,6 +806,7 @@ def pr_scan(request):
     with open(file_path, 'wb') as dest:
         for chunk in f.chunks():
             dest.write(chunk)
+    file_store.push(file_path)
 
     try:
         payload, source = extract_text_from_upload(file_path, f.name)
@@ -984,7 +992,9 @@ def create_pr(request):
                 pr, extraction=(sidecar or {}).get('fields'),
             )
             if pr.source_filename:
-                pr.original_file_hash = pr_changes.file_sha256(UPLOADS_DIR / Path(pr.source_filename).name)
+                source_path = UPLOADS_DIR / Path(pr.source_filename).name
+                file_store.pull(source_path)
+                pr.original_file_hash = pr_changes.file_sha256(source_path)
             pr.save(update_fields=['original_extract_json', 'original_file_hash'])
     except IntegrityError:
         return json_error('PR number is already assigned', 409)
@@ -4871,7 +4881,7 @@ def admin_rfq(request, pr_id):
         )
         if rfq.pdf_file:
             pdf_path = UPLOADS_DIR / rfq.pdf_file
-            if pdf_path.is_file():
+            if file_store.pull(pdf_path):
                 email.attach_file(pdf_path, mimetype='application/pdf')
         try:
             send_with_retry(email)
@@ -5116,7 +5126,7 @@ def manual_rfq_pdf(request, rfq_id):
         return json_error('Manual RFQ not found', 404)
 
     pdf_path = UPLOADS_DIR / rfq.pdf_file if rfq.pdf_file else None
-    if not pdf_path or not pdf_path.is_file():
+    if not pdf_path or not file_store.pull(pdf_path):
         try:
             file_url, path = generate_rfq_pdf(rfq)
             rfq.pdf_file = file_url.replace('/uploads/', '').lstrip('/')

@@ -6,6 +6,8 @@ from typing import Dict, List, Optional
 
 from django.conf import settings
 
+from . import file_store
+
 REQUIRED_DOCUMENTS = {
     'mayor_permit': "Mayor's Permit",
     'business_permit': 'Business Permit',
@@ -139,6 +141,7 @@ def _save_supplier_upload(uploaded_file) -> str:
     with destination.open('wb') as handle:
         for chunk in uploaded_file.chunks():
             handle.write(chunk)
+    file_store.push(destination)
 
     return safe_name
 
