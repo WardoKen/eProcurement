@@ -45,11 +45,11 @@ export function DocumentDetailFields({ idPrefix, spec, values = {}, errors = {},
                 type={field.type === 'date' ? 'date' : 'text'}
                 value={values[field.key] || ''}
                 onChange={(event) => onChange({ ...values, [field.key]: event.target.value })}
-                placeholder={field.hint || undefined}
                 required={field.required}
                 aria-invalid={error ? true : undefined}
-                aria-describedby={error ? `${id}-error` : undefined}
+                aria-describedby={[field.hint && `${id}-hint`, error && `${id}-error`].filter(Boolean).join(' ') || undefined}
               />
+              {field.hint && <span className="field-hint" id={`${id}-hint`}>{field.hint}</span>}
               <FieldError id={`${id}-error`}>{error}</FieldError>
             </label>
           )

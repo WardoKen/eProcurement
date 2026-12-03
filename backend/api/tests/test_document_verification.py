@@ -17,7 +17,7 @@ from api import document_fields, eligibility
 from api.models import (
     AuditLog, Category, PurchaseRequest, PurchaseRequestItem, RFQ, Supplier, SupplierCategory, SupplierDocument, User,
 )
-from api.tests.document_helpers import details_field, registration_details, sample_details, verify_documents
+from api.tests.document_helpers import all_match, details_field, registration_details, sample_details, verify_documents
 from api.tests.test_authorization import _login_as
 
 _PDF = b'%PDF-1.4\n%%EOF\n'
@@ -352,6 +352,72 @@ class ConsistencyWarningTests(TestCase):
         supplier = _supplier('Acme Supplies')
         self.assertEqual(self._warning_codes(supplier, 'dti_registration', registered_name='Acme Supplies Trading'),
                          ['name_mismatch'])
+
+
+class RegistrationDecisionTests(TestCase):
+    """The BAC decides a registration on its reviewed documents only."""
+
+    def setUp(self):
+        self.supplier = _supplier(status='Pending Review')
+        verify_documents(self.supplier, status='Pending')
+        _login_as(self.client, 'admin')
+
+    def _decide(self, status, remarks='', **extra):
+        return self.client.patch(f'/api/suppliers/{self.supplier.id}/status/', data=json.dumps({
+            'status': status, 'remarks': remarks, **extra,
+        }), content_type='application/json')
+
+    def test_approval_needs_every_required_document_verified(self):
+        response = self._decide('Approved')
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("Not yet verified: Mayor's Permit", response.json()['message'])
+        self.supplier.refresh_from_db()
+        self.assertEqual(self.supplier.status, 'Pending Review')
+
+        documents = list(self.supplier.documents.all())
+        response = self._decide(
+            'Approved',
+            document_statuses={str(d.id): 'Verified' for d in documents},
+            document_reviews={str(d.id): {'field_checks': all_match(d)} for d in documents},
+        )
+        self.assertEqual(response.status_code, 200, response.content)
+        self.supplier.refresh_from_db()
+        self.assertEqual(self.supplier.status, 'Approved')
+
+    def test_rejection_needs_a_rejected_document(self):
+        response = self._decide('Rejected', 'Fake permit.')
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('reject the document that does not match', response.json()['message'])
+
+        permit = _document(self.supplier, 'mayor_permit')
+        response = self._decide('Rejected', 'Fake permit.', document_statuses={str(permit.id): 'Rejected'},
+                                document_reviews={str(permit.id): {'field_checks': {
+                                    'permit_no': {'result': 'mismatch', 'note': 'Not on the file'}}}})
+        self.assertEqual(response.status_code, 200, response.content)
+        self.supplier.refresh_from_db()
+        self.assertEqual(self.supplier.status, 'Rejected')
+
+    def test_rejecting_a_document_needs_a_detail_marked_does_not_match(self):
+        permit = _document(self.supplier, 'mayor_permit')
+        response = self._decide('Pending Review', document_statuses={str(permit.id): 'Rejected'},
+                                document_reviews={str(permit.id): {'field_checks': all_match(permit)}})
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("Compare the Mayor's Permit with its details first", response.json()['message'])
+        permit.refresh_from_db()
+        self.assertEqual(permit.verification_status, 'Pending')
+
+    def test_documents_without_details_can_be_rejected_as_is(self):
+        legacy = _document(self.supplier, 'mayor_permit')
+        legacy.details = {}
+        legacy.save(update_fields=['details'])
+        response = self._decide('Pending Review', document_statuses={str(legacy.id): 'Rejected'})
+        self.assertEqual(response.status_code, 200, response.content)
+
+    def test_keeping_an_approved_status_is_not_a_new_decision(self):
+        self.supplier.status = 'Approved'
+        self.supplier.save(update_fields=['status'])
+        response = self._decide('Approved')  # e.g. "Apply Document Changes"
+        self.assertEqual(response.status_code, 200, response.content)
 
 
 class FieldCheckTests(TestCase):

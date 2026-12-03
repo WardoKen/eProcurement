@@ -32,28 +32,31 @@ const adminRoutes = (documents) => ({
 
 async function openSupplierReview(user) {
   await user.click(screen.getAllByRole('button', { name: /^suppliers/i })[0])
-  await user.click(await screen.findByRole('button', { name: /^view details for acme supplies/i }))
+  await user.click(await screen.findByRole('button', { name: /^review acme supplies/i }))
   return screen.findByRole('dialog', { name: /acme supplies/i })
 }
 
 async function openCheck(user, review, index = 0) {
-  await user.click(within(review).getAllByRole('button', { name: /^check details$/i })[index])
-  return screen.findByRole('dialog', { name: /check document/i })
+  await user.click(within(review).getAllByRole('button', { name: /^review /i })[index])
+  return screen.findByRole('dialog', { name: /review document/i })
 }
 
 describe('BAC compares declared details with the document', () => {
-  it('keeps Verify disabled until every declared detail is marked Match, then saves the checks', async () => {
+  it('decides documents only in the side-by-side review: Verify once every detail matches', async () => {
     signIn(adminUser)
     const api = installApi(adminRoutes([permit]))
     const { user } = renderAt('/admin')
     const review = await openSupplierReview(user)
 
-    const verify = within(review).getByRole('button', { name: /^verify$/i })
-    expect(verify).toBeDisabled()
-    expect(within(review).getByText(/mark every detail as match first: permit no\., issuing lgu, date issued, valid until/i)).toBeInTheDocument()
+    // No shortcut on the card: the document has to be opened and compared.
+    expect(within(review).queryByRole('button', { name: /^verify$/i })).not.toBeInTheDocument()
+    expect(within(review).queryByRole('button', { name: /^reject$/i })).not.toBeInTheDocument()
+    expect(within(review).getByText('Not reviewed yet')).toBeInTheDocument()
 
     const check = await openCheck(user, review)
     expect(within(check).getByText('MP-2026-0142')).toBeInTheDocument()
+    expect(within(check).getByText(/mark every detail as match first: permit no\., issuing lgu, date issued, valid until/i)).toBeInTheDocument()
+    expect(within(check).getByRole('button', { name: /reject document/i })).toBeDisabled()
     const verifyInCheck = within(check).getByRole('button', { name: /verify document/i })
     for (const field of ['Permit no.', 'Issuing LGU', 'Date issued']) {
       await user.click(within(within(check).getByRole('group', { name: `${field}: compare with the document` })).getByRole('button', { name: /^match$/i }))
@@ -107,10 +110,55 @@ describe('BAC compares declared details with the document', () => {
     const review = await openSupplierReview(user)
 
     expect(within(review).getByText(/uploaded before document details were required/i)).toBeInTheDocument()
-    expect(within(review).getByRole('button', { name: /^verify$/i })).toBeEnabled()
     const check = await openCheck(user, review)
     expect(within(check).getByText(/uploaded before document details were required/i)).toBeInTheDocument()
     expect(within(check).queryByRole('button', { name: /^match$/i })).not.toBeInTheDocument()
+    // Nothing to compare: the BAC checks the file itself and decides.
+    expect(within(check).getByRole('button', { name: /verify document/i })).toBeEnabled()
+    expect(within(check).getByRole('button', { name: /reject document/i })).toBeEnabled()
+  })
+
+  it('rejects a document only after a detail is marked Doesn\'t match, and gates the registration decision', async () => {
+    signIn(adminUser)
+    const api = installApi({
+      ...adminRoutes([permit]),
+      'GET /api/suppliers/7/profile/': { json: {
+        ...supplierProfile, documents: [permit], document_fields: documentFields,
+        document_state: { required_documents: ['mayor_permit', 'bir_registration'] },
+      } },
+    })
+    const { user } = renderAt('/admin')
+
+    // The list offers no direct Approve or Reject.
+    await user.click(screen.getAllByRole('button', { name: /^suppliers/i })[0])
+    const row = (await screen.findByText('Acme Supplies, Inc.', { selector: '.supplier-name' })).closest('[role="listitem"]')
+    expect(within(row).queryByRole('button', { name: /^approve$/i })).not.toBeInTheDocument()
+    expect(within(row).queryByRole('button', { name: /^reject$/i })).not.toBeInTheDocument()
+    await user.click(within(row).getByRole('button', { name: /^review acme supplies/i }))
+    const review = await screen.findByRole('dialog', { name: /acme supplies/i })
+
+    expect(within(review).getByRole('button', { name: /approve registration/i })).toBeDisabled()
+    expect(within(review).getByText("Verify every required document first. Not yet verified: Mayor's Permit, BIR Registration.")).toBeInTheDocument()
+    expect(within(review).getByRole('button', { name: /reject registration/i })).toBeDisabled()
+
+    const check = await openCheck(user, review)
+    const reject = within(check).getByRole('button', { name: /reject document/i })
+    expect(reject).toBeDisabled()
+    await user.click(within(within(check).getByRole('group', { name: 'Permit no.: compare with the document' })).getByRole('button', { name: /doesn't match/i }))
+    expect(reject).toBeEnabled()
+    await user.click(reject)
+
+    expect(within(review).getByRole('button', { name: /reject registration/i })).toBeEnabled()
+    await user.click(within(review).getByRole('button', { name: /reject registration/i }))
+    await user.type(screen.getByLabelText(/review remarks/i, { selector: '#review-action-remarks' }), 'Permit number is not on the permit.')
+    const buttons = await screen.findAllByRole('button', { name: /^confirm/i })
+    await user.click(buttons[buttons.length - 1])
+
+    await waitFor(() => expect(api.find('PATCH', '/api/suppliers/7/status/')).toHaveLength(1))
+    const body = api.find('PATCH', '/api/suppliers/7/status/')[0].body
+    expect(body.status).toBe('Rejected')
+    expect(body.document_statuses).toEqual({ 1: 'Rejected' })
+    expect(body.document_reviews[1].field_checks.permit_no.result).toBe('mismatch')
   })
 
   it('shows system flags: expiry, a reused number with a link, and a name mismatch', async () => {
@@ -138,13 +186,19 @@ describe('validity badges and matching', () => {
     signIn(adminUser)
     installApi({
       ...adminRoutes([permit]),
-      'GET /api/suppliers/': { json: [{ ...supplierRow, status: 'Approved', document_flag_codes: ['expired', 'expiring_soon'] }] },
+      'GET /api/suppliers/': { json: [{ ...supplierRow, status: 'Approved', document_flag_codes: ['expired', 'expiring_soon'], attention: [
+        { code: 'expired', level: 'danger', message: "Mayor's Permit expired (Nov 28, 2026)" },
+        { code: 'expiring_soon', level: 'warning', message: 'Tax Clearance expires in 17 days' },
+      ] }] },
     })
     const { user } = renderAt('/admin')
     await user.click(screen.getAllByRole('button', { name: /^suppliers/i })[0])
     const row = (await screen.findByText('Acme Supplies, Inc.', { selector: '.supplier-name' })).closest('[role="listitem"]')
-    expect(within(row).getByText('Expired')).toBeInTheDocument()
-    expect(within(row).getByText('Expiring soon')).toBeInTheDocument()
+    // The most urgent item on the row, the rest behind "+1 more".
+    expect(within(row).getByText("Mayor's Permit expired (Nov 28, 2026)")).toBeInTheDocument()
+    expect(within(row).queryByText('Tax Clearance expires in 17 days')).not.toBeInTheDocument()
+    await user.click(within(row).getByRole('button', { name: /1 more for acme/i }))
+    expect(within(row).getByRole('dialog', { name: /needs attention/i })).toHaveTextContent('Tax Clearance expires in 17 days')
   })
 
   it('lists excluded suppliers with the reason and flags expiring ones that still match', async () => {
@@ -239,7 +293,7 @@ describe('supplier side', () => {
     await user.click(within(documents).getByRole('button', { name: "Upload renewal of Mayor's Permit" }))
 
     const dialog = await screen.findByRole('dialog', { name: /upload renewal: mayor's permit/i })
-    await user.upload(within(dialog).getByLabelText(/renewed document file/i), pdfFile('permit-2027.pdf'))
+    await user.upload(within(dialog).getByLabelText("Renewed Mayor's Permit"), pdfFile('permit-2027.pdf'))
     const renewed = { ...sampleDetails.mayor_permit, permit_no: 'MP-2027-0001', date_issued: '2026-12-01', valid_until: '2027-12-31' }
     fillDocumentDetails('renewal-mayor_permit', renewed)
     await user.click(within(dialog).getByRole('button', { name: /^upload renewal$/i }))
@@ -248,6 +302,6 @@ describe('supplier side', () => {
     expect(api.find('POST', '/api/suppliers/7/documents/resubmit/')[0].body).toEqual([
       ['doc_type', 'mayor_permit'], ['file', 'file:permit-2027.pdf'], ['details', JSON.stringify(renewed)],
     ])
-    expect(await screen.findByText(/renewed mayor's permit uploaded/i)).toBeInTheDocument()
+    expect((await screen.findAllByText(/renewed mayor's permit uploaded/i)).length).toBeGreaterThan(0)
   })
 })

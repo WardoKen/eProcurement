@@ -129,3 +129,29 @@ export function fillDocumentDetails(idPrefix, values) {
     fireEvent.change(input, { target: { value } })
   })
 }
+
+// Review one supplier document in the BAC's side-by-side window and decide it
+// there ('Verify' or 'Reject'): the only place a document can be decided.
+export async function reviewDocument(user, review, documentTitle, decision) {
+  await user.click(within(review).getByRole('button', { name: `Review ${documentTitle}` }))
+  const dialog = await screen.findByRole('dialog', { name: new RegExp(`review document: ${documentTitle}`, 'i') })
+  await user.click(within(dialog).getByRole('button', { name: new RegExp(`^${decision} document$`, 'i') }))
+}
+
+// Suppliers list: a quick tab ("All", "Needs attention", ...) by name.
+export async function showSupplierTab(user, name) {
+  await user.click(screen.getByRole('tab', { name: new RegExp(`^${name}`, 'i') }))
+}
+
+// Suppliers list: open "More filters" and return its panel.
+export async function openMoreFilters(user) {
+  const trigger = screen.getByRole('button', { name: /^more filters/i })
+  if (trigger.getAttribute('aria-expanded') !== 'true') await user.click(trigger)
+  return screen.findByRole('dialog', { name: /^more filters$/i })
+}
+
+// Suppliers list: open a row's "⋯" menu and return it.
+export async function openRowMenu(user, supplierName) {
+  await user.click(screen.getByRole('button', { name: `More actions for ${supplierName}` }))
+  return screen.findByRole('menu', { name: `More actions for ${supplierName}` })
+}

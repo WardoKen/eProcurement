@@ -12,7 +12,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db.models import ProtectedError
 from django.test import TestCase
 
-from api.models import Category, Role, Supplier, SupplierChangeLog, User
+from api.models import Category, Role, Supplier, SupplierChangeLog, SupplierDocument, User
 from api.tests.test_authorization import _login_as
 from api.tests.document_helpers import details_field
 from api.tests.test_category_grouped_matching import make_eligible_supplier
@@ -185,7 +185,8 @@ class SupplierListNewChangesTests(TestCase):
 
 
 class SupplierListOrderTests(TestCase):
-    """Suppliers waiting on the BAC come first in the list, latest activity first."""
+    """Suppliers waiting on the BAC come first in the list, by their most
+    urgent item (api/supplier_attention.py), then latest activity first."""
 
     def test_needs_attention_first_then_newest(self):
         from datetime import timedelta
@@ -195,6 +196,7 @@ class SupplierListOrderTests(TestCase):
         old_approved = make_eligible_supplier('Old Approved')
         changed = make_eligible_supplier('Changed Approved')  # approved, then a change the BAC has not seen
         pending = Supplier.objects.create(company_name='New Pending', email='new@example.com', status='Pending Review')
+        SupplierDocument.objects.create(supplier=pending, doc_type='mayor_permit', filename='p.pdf')
         newest_approved = make_eligible_supplier('Newest Approved')
         base = timezone.now() - timedelta(days=10)
         for offset, supplier in enumerate([old_approved, changed, pending, newest_approved]):
@@ -207,5 +209,6 @@ class SupplierListOrderTests(TestCase):
         rows = self.client.get('/api/suppliers/').json()
         self.assertEqual(
             [(row['company_name'], row['needs_attention']) for row in rows],
-            [('Changed Approved', True), ('New Pending', True), ('Newest Approved', False), ('Old Approved', False)],
+            # Documents to verify outrank a profile change, though the change is newer.
+            [('New Pending', True), ('Changed Approved', True), ('Newest Approved', False), ('Old Approved', False)],
         )

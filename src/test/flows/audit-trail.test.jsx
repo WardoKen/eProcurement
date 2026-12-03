@@ -2,7 +2,7 @@
 // the PR and supplier lists, supplier deactivation and per-record History.
 import { describe, expect, it } from 'vitest'
 import { screen, waitFor, within } from '@testing-library/react'
-import { installApi, renderAt, signIn } from '../harness'
+import { installApi, openMoreFilters, openRowMenu, renderAt, showSupplierTab, signIn } from '../harness'
 import { adminUser, numberedPr, supplierProfile, supplierRow, unnumberedPr } from '../fixtures'
 
 const deleteEntry = {
@@ -202,10 +202,15 @@ describe('supplier delete, restore and deactivation', () => {
     await screen.findByText('Acme Supplies, Inc.', { selector: '.supplier-name' })
     expect(screen.queryByText('Gone Trading')).not.toBeInTheDocument()
 
-    await user.click(screen.getByRole('checkbox', { name: /show deleted/i }))
+    const filters = await openMoreFilters(user)
+    await user.click(within(filters).getByRole('checkbox', { name: /show deleted/i }))
+    // Deleted suppliers never need attention: they show under All.
+    await showSupplierTab(user, 'All')
     expect(await screen.findByText(/registered twice by mistake/i)).toBeInTheDocument()
 
-    await user.click(screen.getByRole('button', { name: /^restore gone trading/i }))
+    const menu = await openRowMenu(user, 'Gone Trading')
+    expect(within(menu).queryByRole('menuitem', { name: /delete|deactivate|approve|reject/i })).not.toBeInTheDocument()
+    await user.click(within(menu).getByRole('menuitem', { name: /^restore/i }))
     const dialog = await screen.findByRole('alertdialog', { name: /restore supplier/i })
     await user.click(within(dialog).getByRole('button', { name: /^restore supplier/i }))
 
@@ -217,7 +222,7 @@ describe('supplier delete, restore and deactivation', () => {
     const api = installApi(routes)
     const { user } = renderAt('/admin')
     await user.click(screen.getAllByRole('button', { name: /^suppliers/i })[0])
-    await user.click(await screen.findByRole('button', { name: /^view details for acme supplies/i }))
+    await user.click(await screen.findByRole('button', { name: /^review acme supplies/i }))
     const review = await screen.findByRole('dialog', { name: /acme supplies/i })
 
     await user.click(within(review).getByRole('button', { name: /deactivate supplier/i }))

@@ -1,7 +1,7 @@
 // Process 2: document eligibility verification and supplier approval.
 import { describe, expect, it } from 'vitest'
 import { screen, waitFor, within } from '@testing-library/react'
-import { installApi, renderAt, signIn } from '../harness'
+import { installApi, openRowMenu, renderAt, reviewDocument, signIn } from '../harness'
 import { adminUser, supplierProfile, supplierRow } from '../fixtures'
 
 const routes = {
@@ -20,7 +20,7 @@ const routes = {
 
 async function openSupplierReview(user) {
   await user.click(screen.getAllByRole('button', { name: /^suppliers/i })[0])
-  await user.click(await screen.findByRole('button', { name: /^view details for acme supplies/i }))
+  await user.click(await screen.findByRole('button', { name: /^review acme supplies/i }))
   return screen.findByRole('dialog', { name: /acme supplies/i })
 }
 
@@ -44,9 +44,10 @@ describe('supplier verification', () => {
     await user.click(screen.getAllByRole('button', { name: /^suppliers/i })[0])
 
     const acme = (await screen.findByText('Acme Supplies, Inc.', { selector: '.supplier-name' })).closest('[role="listitem"]')
-    expect(within(acme).getByText('2 new changes')).toBeInTheDocument()
+    // Unreviewed changes are an attention item on the row.
+    expect(within(acme).getByText('2 profile changes to review')).toBeInTheDocument()
     const beta = screen.getByText('Beta Trading', { selector: '.supplier-name' }).closest('[role="listitem"]')
-    expect(within(beta).queryByText(/new change/)).not.toBeInTheDocument()
+    expect(within(beta).queryByText(/profile change/)).not.toBeInTheDocument()
   })
 
   it('approve sends status, remarks and per-document decisions', async () => {
@@ -55,9 +56,10 @@ describe('supplier verification', () => {
     const { user } = renderAt('/admin')
     const review = await openSupplierReview(user)
 
-    const verifyButtons = within(review).getAllByRole('button', { name: /^verify/i })
-    await user.click(verifyButtons[0])
-    await user.click(verifyButtons[1])
+    // Approval waits for the documents to be reviewed.
+    expect(within(review).queryByRole('button', { name: /^verify/i })).not.toBeInTheDocument()
+    await reviewDocument(user, review, 'BIR Registration', 'Verify')
+    await reviewDocument(user, review, 'Tax Clearance', 'Verify')
     await user.click(within(review).getByRole('button', { name: /approve registration/i }))
     await confirmDecision(user)
 
@@ -96,7 +98,8 @@ describe('supplier verification', () => {
     const { user } = renderAt('/admin')
     const review = await openSupplierReview(user)
 
-    await user.click(within(review).getAllByRole('button', { name: /^reject$/i })[0])
+    expect(within(review).getByRole('button', { name: /reject registration/i })).toBeDisabled()
+    await reviewDocument(user, review, 'BIR Registration', 'Reject')
     await user.click(within(review).getByRole('button', { name: /reject registration/i }))
     await confirmDecision(user)
     expect(api.find('PATCH', '/api/suppliers/7/status/')).toHaveLength(0)
@@ -133,19 +136,57 @@ describe('supplier verification', () => {
     })
   })
 
-  it('apply document changes keeps the current status', async () => {
+  it('writes remarks only in the decision dialog, fresh each time, and shows the last ones read-only', async () => {
     signIn(adminUser)
-    const api = installApi(routes)
+    const api = installApi({
+      ...routes,
+      'GET /api/suppliers/7/profile/': { json: { ...supplierProfile, review_remarks: 'Upload a clearer permit.' } },
+    })
     const { user } = renderAt('/admin')
     const review = await openSupplierReview(user)
 
-    await user.click(within(review).getAllByRole('button', { name: /^verify/i })[1])
+    // No remarks box beside the review: remarks belong to a decision.
+    expect(within(review).queryByRole('textbox', { name: /review remarks/i })).not.toBeInTheDocument()
+    expect(within(review).getByText('Last remarks sent to the supplier')).toBeInTheDocument()
+    expect(within(review).getByText('Upload a clearer permit.')).toBeInTheDocument()
+
+    await user.click(within(review).getByRole('button', { name: /request additional documents/i }))
+    const dialogRemarks = screen.getByLabelText(/review remarks/i, { selector: '#review-action-remarks' })
+    expect(dialogRemarks).toHaveValue('')
+    await user.type(dialogRemarks, 'Upload a current BIR 2303.')
+    await user.click(screen.getByRole('button', { name: /^cancel$/i }))
+
+    // Cancelled text is not carried into the next decision.
+    await user.click(within(review).getByRole('button', { name: /request additional documents/i }))
+    expect(screen.getByLabelText(/review remarks/i, { selector: '#review-action-remarks' })).toHaveValue('')
+    await user.type(screen.getByLabelText(/review remarks/i, { selector: '#review-action-remarks' }), 'Upload a current BIR 2303.')
+    const buttons = await screen.findAllByRole('button', { name: /^confirm/i })
+    await user.click(buttons[buttons.length - 1])
+    await waitFor(() => expect(api.find('PATCH', '/api/suppliers/7/status/')).toHaveLength(1))
+
+    // The next decision starts empty again.
+    expect(api.find('PATCH', '/api/suppliers/7/status/')[0].body.remarks).toBe('Upload a current BIR 2303.')
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
+    await user.click(within(review).getByRole('button', { name: /request additional documents/i }))
+    expect(screen.getByLabelText(/review remarks/i, { selector: '#review-action-remarks' })).toHaveValue('')
+  })
+
+  it('apply document changes keeps the current status and the last remarks', async () => {
+    signIn(adminUser)
+    const api = installApi({
+      ...routes,
+      'GET /api/suppliers/7/profile/': { json: { ...supplierProfile, review_remarks: 'Upload a clearer permit.' } },
+    })
+    const { user } = renderAt('/admin')
+    const review = await openSupplierReview(user)
+
+    await reviewDocument(user, review, 'Tax Clearance', 'Verify')
     await user.click(within(review).getByRole('button', { name: /apply document changes/i }))
 
     await waitFor(() => expect(api.find('PATCH', '/api/suppliers/7/status/')).toHaveLength(1))
     expect(api.find('PATCH', '/api/suppliers/7/status/')[0].body).toEqual({
       status: 'Pending Review',
-      remarks: '',
+      remarks: 'Upload a clearer permit.',
       document_statuses: { 2: 'Verified' },
       document_reviews: {},
     })
@@ -157,7 +198,9 @@ describe('supplier verification', () => {
     const { user } = renderAt('/admin')
     await user.click(screen.getAllByRole('button', { name: /^suppliers/i })[0])
 
-    await user.click(await screen.findByRole('button', { name: /^delete account$/i }))
+    await screen.findByText('Acme Supplies, Inc.', { selector: '.supplier-name' })
+    const menu = await openRowMenu(user, 'Acme Supplies, Inc.')
+    await user.click(within(menu).getByRole('menuitem', { name: /^delete/i }))
     expect(api.find('DELETE', '/api/suppliers/7/')).toHaveLength(0)
     const dialog = await screen.findByRole('alertdialog', { name: /delete supplier/i })
     await user.type(within(dialog).getByRole('textbox'), 'Registered twice')

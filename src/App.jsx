@@ -38,7 +38,6 @@ import {
   Settings,
   Building2,
   Inbox,
-  FilePen,
   Store,
   UserCog,
   CircleUser,
@@ -49,6 +48,7 @@ import {
   RotateCcw,
   UserX,
   UserCheck,
+  XCircle,
 } from 'lucide-react'
 import DragDropUpload, {
   SignatureValidationPanel,
@@ -71,21 +71,26 @@ import ThemeToggle from './components/ui/ThemeToggle'
 import PipelineLine, { PipelineMini } from './components/ui/PipelineLine'
 import { PIPELINE_STAGES, prPipelinePosition } from './lib/pipeline'
 import { withViewTransition } from './lib/viewTransition'
-import { useDensity } from './lib/density'
 import Breadcrumbs from './components/ui/Breadcrumbs'
 import ErrorBoundary from './components/ui/ErrorBoundary'
 import ToastProvider from './components/ui/ToastProvider'
 import Modal from './components/ui/Modal'
+import DocumentUploadCard from './components/ui/DocumentUploadCard'
 import ConfirmDialog from './components/ui/ConfirmDialog'
 import useConfirm from './components/ui/useConfirm'
 import SupplierChangeLog from './components/SupplierChangeLog'
+import { AttentionCell, MoreFiltersPopover, RowActionsMenu, SupplierSummaryCards, SupplierTabs } from './components/SupplierListParts'
+import {
+  SOURCE_TAGS, activeFilterCount, attentionItems, countSupplierViews, inSupplierView, needsAttention,
+  rowDecision, supplierStatusPill, supplierSubtitle,
+} from './lib/supplierAttention'
 import { AddSupplierModal, ImportSuppliersModal, SupplierInvitePage } from './components/SupplierOnboarding'
 import { INVITATION_STATUS_META, SUPPLIER_SOURCE_LABELS } from './lib/supplierOnboarding'
 import { AuditTrailPage, ReasonDialog, RecordHistory, RecordHistoryModal } from './components/AuditTrail'
 import {
   DeclaredDetails, DocumentCheckPanel, DocumentDetailFields, DocumentFlagBadge, DocumentFlagBadges,
 } from './components/DocumentDetails'
-import { complianceRemarkLines, detailProblems, formatValue, unmatchedFields } from './lib/documentDetails'
+import { checkedFields, complianceRemarkLines, detailProblems, effectiveChecks, formatValue, unmatchedFields } from './lib/documentDetails'
 import BacNotificationSettings from './components/BacNotificationSettings'
 import AccountProfile from './components/AccountProfile'
 import PRPosting from './components/PRPosting'
@@ -2802,7 +2807,9 @@ const RFQDetailView = ({ group, rfq, onBack, onView }) => {
   )
 }
 
-const ManualRFQsView = ({ apiBaseUrl }) => {
+// Inside "RFQs and responses" (``embedded``): the RFQs issued to unregistered
+// suppliers, as the page's second tab.
+const ManualRFQsView = ({ apiBaseUrl, embedded = false }) => {
   const [rfqs, setRfqs] = React.useState([])
   const [loading, setLoading] = React.useState(true)
   const [error, setError] = React.useState('')
@@ -2855,12 +2862,15 @@ const ManualRFQsView = ({ apiBaseUrl }) => {
     }
   }
 
+  const intro = 'RFQs issued to unregistered suppliers. The supplier name is an internal reference and is not printed on the RFQ PDF. Re-download uses the same quotation number.'
   return (
-    <div className="supplier-section">
-      <div className="supplier-header">
-        <h1>Manual RFQs</h1>
-        <p>RFQs issued to unregistered suppliers. The supplier name is an internal reference and is not printed on the RFQ PDF. Re-download uses the same quotation number.</p>
-      </div>
+    <div className={embedded ? 'manual-rfq-panel' : 'supplier-section'}>
+      {embedded ? <p className="supplier-subtext manual-rfq-intro">{intro}</p> : (
+        <div className="supplier-header">
+          <h1>Manual RFQs</h1>
+          <p>{intro}</p>
+        </div>
+      )}
 
       <form
         className="other-supplier-search"
@@ -2971,7 +2981,15 @@ const ManualRFQsView = ({ apiBaseUrl }) => {
   )
 }
 
-const AdminRFQManagement = ({ apiBaseUrl }) => {
+const RFQ_VIEWS = [
+  ['registered', 'Registered suppliers'],
+  ['manual', 'Manual RFQs'],
+]
+
+const AdminRFQManagement = ({ apiBaseUrl, initialView = 'registered' }) => {
+  // Registered suppliers' RFQs grouped by PR, or the manual RFQs issued to
+  // unregistered suppliers.
+  const [rfqView, setRfqView] = React.useState(initialView)
   const [groups, setGroups] = React.useState([])
   const [loading, setLoading] = React.useState(true)
   const [error, setError] = React.useState('')
@@ -3067,8 +3085,28 @@ const AdminRFQManagement = ({ apiBaseUrl }) => {
       <>
         <div className="supplier-header">
           <h1>RFQs and responses</h1>
-          <p>RFQs grouped by Purchase Request. See how many suppliers were sent an RFQ for each PR and which have responded.</p>
+          <p>RFQs grouped by Purchase Request. See how many suppliers were sent an RFQ for each PR and which have responded. Manual RFQs to unregistered suppliers have their own tab.</p>
         </div>
+
+        <div className="rfq-view-tabs" role="tablist" aria-label="RFQs">
+          {RFQ_VIEWS.map(([value, label]) => (
+            <button key={value} type="button" role="tab" id={`rfq-view-${value}`} aria-controls="rfq-view-panel"
+              aria-selected={rfqView === value} tabIndex={rfqView === value ? 0 : -1}
+              className={`rfq-view-tab${rfqView === value ? ' is-active' : ''}`}
+              onClick={() => setRfqView(value)}
+              onKeyDown={(event) => {
+                if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return
+                const next = RFQ_VIEWS[(RFQ_VIEWS.findIndex(([key]) => key === value) + 1) % RFQ_VIEWS.length][0]
+                setRfqView(next)
+                document.getElementById(`rfq-view-${next}`)?.focus()
+              }}>
+              {label}
+            </button>
+          ))}
+        </div>
+
+        <div role="tabpanel" id="rfq-view-panel" aria-labelledby={`rfq-view-${rfqView}`}>
+        {rfqView === 'manual' ? <ManualRFQsView apiBaseUrl={apiBaseUrl} embedded /> : (<>
 
         <div className="rfq-mgmt-toolbar">
           <div className="rfq-mgmt-filter-group">
@@ -3207,6 +3245,8 @@ const AdminRFQManagement = ({ apiBaseUrl }) => {
             })}
           </div>
         )}
+        </>)}
+        </div>
       </>
     )
   }
@@ -3300,7 +3340,6 @@ const Admin = () => {
   const [prStatusFilter, setPrStatusFilter] = React.useState('all')
   const [prDateRange, setPrDateRange] = React.useState(EMPTY_DATE_RANGE)
   const [expandedPrId, setExpandedPrId] = React.useState(null)
-  const [density, setDensity] = useDensity()
   const [editingPr, setEditingPr] = React.useState(null)
   // A post / take-down from the PR details: reflect it in the open PR and the list.
   const handlePostingChange = React.useCallback((prId, posting) => {
@@ -3362,6 +3401,8 @@ const Admin = () => {
   const [supplierActioningId, setSupplierActioningId] = React.useState(null)
   const [supplierStatusFilter, setSupplierStatusFilter] = React.useState('all')
   const [supplierSourceFilter, setSupplierSourceFilter] = React.useState('all')
+  // Quick tab or summary card: 'attention' (default), 'pending', 'expired', ... (lib/supplierAttention.js)
+  const [supplierView, setSupplierView] = React.useState('attention')
   // Suppliers the BAC adds itself (one at a time or by CSV) and their invitations.
   const [addSupplierOpen, setAddSupplierOpen] = React.useState(false)
   const [importSuppliersOpen, setImportSuppliersOpen] = React.useState(false)
@@ -3695,7 +3736,8 @@ const Admin = () => {
 
   const handleSelectSupplier = async (supplier) => {
     setSelectedSupplierId(supplier.id)
-    setReviewRemarks(supplier.review_remarks || '')
+    // Each decision gets new remarks; the last ones show read-only below the box.
+    setReviewRemarks('')
     setDocumentStatusDrafts({})
     setDocumentReviewDrafts({})
 
@@ -3717,6 +3759,8 @@ const Admin = () => {
 
   // Re-read the open review (e.g. after a decision) so the change log shows it.
   const refreshSupplierReview = async (supplierId) => {
+    // The list's attention items and Approve / Reject change with every decision.
+    loadSupplierRegistrations()
     try {
       const payload = await loadSupplierDetails(supplierId)
       if (reviewRequestRef.current === supplierId) setSelectedSupplierDetails(payload)
@@ -3776,7 +3820,7 @@ const Admin = () => {
       setSupplierRegistrations((prev) => prev.map((item) => (item.id === supplierId ? { ...item, status: nextStatus, review_remarks: nextReviewRemarks } : item)))
       setSelectedSupplierDetails((prev) => prev && prev.id === supplierId ? { ...prev, status: nextStatus, review_remarks: nextReviewRemarks, documents: mergeDocumentStatuses(prev.documents, payload?.documents) } : prev)
       setSupplierDetails((prev) => (prev[supplierId] ? { ...prev, [supplierId]: { ...prev[supplierId], status: nextStatus, review_remarks: nextReviewRemarks, documents: mergeDocumentStatuses(prev[supplierId].documents, payload?.documents) } } : prev))
-      setReviewRemarks(nextReviewRemarks)
+      setReviewRemarks('')
       setDocumentStatusDrafts({})
       setDocumentReviewDrafts({})
       setSupplierError('')
@@ -3811,7 +3855,8 @@ const Admin = () => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           status: currentStatus,
-          remarks: reviewRemarks.trim(),
+          // Not a decision: the remarks last sent to the supplier stay as they are.
+          remarks: selectedSupplierDetails?.review_remarks || '',
           document_statuses: documentStatusDrafts,
           document_reviews: documentReviewDrafts,
         }),
@@ -3836,7 +3881,8 @@ const Admin = () => {
 
   const openReviewAction = (supplierId, nextStatus, actionName) => {
     const supplier = supplierRegistrations.find((item) => item.id === supplierId) || selectedSupplierDetails
-    setReviewRemarks(supplier?.review_remarks || reviewRemarks)
+    // Every decision is written fresh in its dialog.
+    setReviewRemarks('')
     setReviewAction({ supplierId, nextStatus, actionName, companyName: supplier?.company_name || 'this supplier' })
     setSupplierError('')
   }
@@ -3860,6 +3906,33 @@ const Admin = () => {
     const spec = selectedSupplierDetails?.document_fields?.[document.doc_type]
     const unmatched = unmatchedFields(spec, document, documentReviewDrafts[document.id])
     return unmatched.length ? `Mark every detail as Match first: ${unmatched.map((field) => field.label).join(', ')}.` : ''
+  }
+
+  // Reject only after the comparison found a detail that does not match the
+  // file (documents uploaded before details were required have none).
+  const documentRejectBlocker = (document) => {
+    const spec = selectedSupplierDetails?.document_fields?.[document.doc_type]
+    const fields = checkedFields(spec, document)
+    if (fields.length === 0) return ''
+    const checks = effectiveChecks(document, documentReviewDrafts[document.id])
+    return fields.some((field) => checks[field.key]?.result === 'mismatch')
+      ? '' : 'Mark the detail that does not match the document before rejecting it.'
+  }
+
+  // The registration is decided on its reviewed documents: approve once every
+  // required document is verified, reject once a document is rejected.
+  const registrationBlockers = (details) => {
+    const current = (details?.documents || []).filter((document) => !document.superseded)
+    const statusOf = (document) => documentStatusDrafts[document.id] || document.verification_status
+    const required = details?.document_state?.required_documents || []
+    const notVerified = required.filter((docType) => {
+      const newest = current.find((document) => document.doc_type === docType)
+      return !newest || statusOf(newest) !== 'Verified'
+    }).map((docType) => details?.document_fields?.[docType]?.label || getDocumentLabel(docType))
+    return {
+      approve: notVerified.length ? `Verify every required document first. Not yet verified: ${notVerified.join(', ')}.` : '',
+      reject: current.some((document) => statusOf(document) === 'Rejected') ? '' : 'Reject the document that does not match its details first.',
+    }
   }
 
   const handleSupplierAdded = (result) => {
@@ -4013,7 +4086,8 @@ const Admin = () => {
       supplier.categories?.join(' '),
     ],
     filter: (supplier) => (
-      (supplierStatusFilter === 'all' || (supplier.status || 'Pending Review') === supplierStatusFilter)
+      inSupplierView(supplier, supplierView)
+      && (supplierStatusFilter === 'all' || (supplier.status || 'Pending Review') === supplierStatusFilter)
       && (supplierSourceFilter === 'all' || (supplier.source || 'self_registered') === supplierSourceFilter)
       && withinDateRange(supplier.created_at, supplierDateRange.from, supplierDateRange.to)
     ),
@@ -4025,6 +4099,34 @@ const Admin = () => {
     pageSize: 10,
   })
   const filteredSuppliers = supplierTable.rows
+  // Tab and card counts, from the rows already loaded.
+  const supplierViewCounts = React.useMemo(() => countSupplierViews(supplierRows), [supplierRows])
+  const supplierFilterCount = activeFilterCount({
+    status: supplierStatusFilter, source: supplierSourceFilter, dateRange: supplierDateRange,
+    showDeleted: supplierShowDeleted, sort: supplierTable.sort,
+  })
+  const selectSupplierView = (view) => {
+    setSupplierView(view)
+    supplierTable.resetPage()
+  }
+  const clearSupplierFilters = () => {
+    setSupplierStatusFilter('all')
+    setSupplierSourceFilter('all')
+    setSupplierDateRange(EMPTY_DATE_RANGE)
+    setSupplierShowDeleted(false)
+    supplierTable.setSort(null)
+    supplierTable.resetPage()
+  }
+  // Approve / Reject from the row menu open the same decision dialog as the
+  // review; document decisions drafted for another supplier are not carried over.
+  const decideFromList = (supplier, nextStatus) => {
+    if (selectedSupplierId !== supplier.id) {
+      setDocumentStatusDrafts({})
+      setDocumentReviewDrafts({})
+    }
+    if (nextStatus === 'Approved') handleApprove(supplier.id)
+    else handleReject(supplier.id)
+  }
 
   const dashboardBreakdowns = React.useMemo(() => {
     const toBarItems = (rows, labels = {}) => (rows || []).map((row) => ({
@@ -4051,8 +4153,7 @@ const Admin = () => {
       // changes the BAC has not reviewed: the list's `needs_attention`, once
       // it has loaded (Dashboard and Suppliers both load it).
       suppliersAwaitingReview: supplierRegistrations.length
-        ? supplierRegistrations.filter((supplier) => supplier.needs_attention
-          ?? ['Pending Review', 'Pending', 'For Compliance'].includes(supplier.status || 'Pending Review')).length
+        ? supplierRegistrations.filter(needsAttention).length
         : supplierCount('Pending Review') + supplierCount('For Compliance'),
       supplierStatus: toBarItems(dashboardStats?.supplier_status_breakdown),
       documentStatus: toBarItems(dashboardStats?.document_status_breakdown),
@@ -4650,7 +4751,6 @@ const Admin = () => {
           { section: 'Procurement', items: [
             { id: 'pr-monitoring', label: ADMIN_TAB_LABELS['pr-monitoring'], icon: ClipboardList, count: unnumberedPrRecords.length },
             { id: 'rfq-responses', label: ADMIN_TAB_LABELS['rfq-responses'], icon: Inbox },
-            { id: 'manual-rfqs', label: ADMIN_TAB_LABELS['manual-rfqs'], icon: FilePen },
           ] },
           { section: 'Accounts', items: [
             { id: 'suppliers', label: ADMIN_TAB_LABELS.suppliers, icon: Store, count: dashboardBreakdowns.suppliersAwaitingReview },
@@ -4921,284 +5021,205 @@ const Admin = () => {
                       <Plus size={14} aria-hidden="true" />
                       Add supplier
                     </button>
-                    <button type="button" className="btn-sm btn-secondary" onClick={() => setImportSuppliersOpen(true)}>
-                      <FileUp size={14} aria-hidden="true" />
-                      Import suppliers
-                    </button>
-                    <button
-                      type="button"
-                      className="btn-sm btn-secondary"
-                      onClick={handleExportSuppliers}
-                      disabled={Boolean(exportingSuppliers)}
-                    >
-                      <Download size={14} aria-hidden="true" />
-                      {exportingSuppliers === 'suppliers.csv' ? 'Exporting...' : 'Export Report'}
-                    </button>
-                    <button
-                      type="button"
-                      className="btn-sm btn-secondary"
-                      onClick={handleExportSupplierChangeLog}
-                      disabled={Boolean(exportingSuppliers)}
-                      title="Every profile edit, category change, document resubmission and status decision for the suppliers listed"
-                    >
-                      <Download size={14} aria-hidden="true" />
-                      {exportingSuppliers === 'supplier_change_log.csv' ? 'Exporting...' : 'Export Change Log'}
-                    </button>
+                    <RowActionsMenu
+                      label="Import / Export"
+                      triggerClassName="btn-sm btn-secondary import-export-trigger"
+                      trigger={<>{exportingSuppliers ? 'Exporting...' : 'Import / Export'} <ChevronDown size={14} aria-hidden="true" /></>}
+                      items={[
+                        { key: 'import', label: 'Import suppliers', icon: <FileUp size={14} aria-hidden="true" />, onSelect: () => setImportSuppliersOpen(true) },
+                        { key: 'report', label: 'Export Report', icon: <Download size={14} aria-hidden="true" />, disabled: Boolean(exportingSuppliers), onSelect: handleExportSuppliers },
+                        {
+                          key: 'change-log', label: 'Export Change Log', icon: <Download size={14} aria-hidden="true" />, disabled: Boolean(exportingSuppliers),
+                          onSelect: handleExportSupplierChangeLog,
+                        },
+                      ]}
+                    />
                   </div>
                 </div>
 
-                <TableToolbar table={supplierTable} searchLabel="Search suppliers" searchPlaceholder="Company, contact, email, business type or category" noun="supplier">
-                  <div className="data-toolbar-field">
-                    <label htmlFor="supplier-status-filter">Status</label>
-                    <select id="supplier-status-filter" value={supplierStatusFilter} onChange={(event) => { setSupplierStatusFilter(event.target.value); supplierTable.resetPage() }}>
-                      <option value="all">All statuses</option>
-                      <option value="Pending Review">Pending Review</option>
-                      <option value="For Compliance">For Compliance</option>
-                      <option value="Approved">Approved</option>
-                      <option value="Rejected">Rejected</option>
-                    </select>
-                  </div>
-                  <div className="data-toolbar-field">
-                    <label htmlFor="supplier-source-filter">Source</label>
-                    <select id="supplier-source-filter" value={supplierSourceFilter} onChange={(event) => { setSupplierSourceFilter(event.target.value); supplierTable.resetPage() }}>
-                      <option value="all">All sources</option>
-                      {Object.entries(SUPPLIER_SOURCE_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-                    </select>
-                  </div>
-                  <label className="data-toolbar-toggle">
-                    <input
-                      type="checkbox"
-                      checked={supplierShowDeleted}
-                      onChange={(event) => { setSupplierShowDeleted(event.target.checked); supplierTable.resetPage() }}
-                    />
-                    <span>Show deleted</span>
-                  </label>
-                  <DateRangeFields
-                    label="Registered"
-                    value={supplierDateRange}
-                    onChange={(range) => { setSupplierDateRange(range); supplierTable.resetPage() }}
-                  />
-                  <div className="data-toolbar-field">
-                    <label htmlFor="supplier-sort">Sort by</label>
-                    <select
-                      id="supplier-sort"
-                      value={supplierTable.sort ? `${supplierTable.sort.key}:${supplierTable.sort.direction}` : 'default'}
-                      onChange={(event) => {
-                        const [key, direction] = event.target.value.split(':')
-                        supplierTable.setSort(key === 'default' ? null : { key, direction })
-                      }}
-                    >
-                      <option value="default">Needs attention first</option>
-                      <option value="newest:ascending">Newest first</option>
-                      <option value="newest:descending">Oldest first</option>
-                      <option value="name:ascending">Company name (A–Z)</option>
-                      <option value="name:descending">Company name (Z–A)</option>
-                      <option value="status:ascending">Status</option>
-                    </select>
-                  </div>
-                </TableToolbar>
+                <SupplierSummaryCards counts={supplierViewCounts} active={supplierView} onSelect={selectSupplierView} />
 
-                <div className="supplier-verification-table" aria-labelledby="supplier-registrations-heading" role="list">
+                <div className="supplier-list-controls">
+                  <SupplierTabs counts={supplierViewCounts} active={supplierView} onSelect={selectSupplierView} />
+                  <TableToolbar table={supplierTable} searchLabel="Search suppliers" searchPlaceholder="Company, contact, email, business type or category" noun="supplier">
+                    <MoreFiltersPopover count={supplierFilterCount} onClear={clearSupplierFilters}>
+                      <div className="data-toolbar-field">
+                        <label htmlFor="supplier-status-filter">Status</label>
+                        <select id="supplier-status-filter" value={supplierStatusFilter} onChange={(event) => { setSupplierStatusFilter(event.target.value); supplierTable.resetPage() }}>
+                          <option value="all">All statuses</option>
+                          <option value="Pending Review">Pending Review</option>
+                          <option value="For Compliance">For Compliance</option>
+                          <option value="Approved">Approved</option>
+                          <option value="Rejected">Rejected</option>
+                        </select>
+                      </div>
+                      <div className="data-toolbar-field">
+                        <label htmlFor="supplier-source-filter">Source</label>
+                        <select id="supplier-source-filter" value={supplierSourceFilter} onChange={(event) => { setSupplierSourceFilter(event.target.value); supplierTable.resetPage() }}>
+                          <option value="all">All sources</option>
+                          {Object.entries(SUPPLIER_SOURCE_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                        </select>
+                      </div>
+                      <DateRangeFields
+                        label="Registered"
+                        value={supplierDateRange}
+                        onChange={(range) => { setSupplierDateRange(range); supplierTable.resetPage() }}
+                      />
+                      <div className="data-toolbar-field">
+                        <label htmlFor="supplier-sort">Sort by</label>
+                        <select
+                          id="supplier-sort"
+                          value={supplierTable.sort ? `${supplierTable.sort.key}:${supplierTable.sort.direction}` : 'default'}
+                          onChange={(event) => {
+                            const [key, direction] = event.target.value.split(':')
+                            supplierTable.setSort(key === 'default' ? null : { key, direction })
+                          }}
+                        >
+                          <option value="default">Needs attention first</option>
+                          <option value="newest:ascending">Newest first</option>
+                          <option value="newest:descending">Oldest first</option>
+                          <option value="name:ascending">Company name (A–Z)</option>
+                          <option value="name:descending">Company name (Z–A)</option>
+                          <option value="status:ascending">Status</option>
+                        </select>
+                      </div>
+                      <label className="data-toolbar-toggle">
+                        <input
+                          type="checkbox"
+                          checked={supplierShowDeleted}
+                          onChange={(event) => { setSupplierShowDeleted(event.target.checked); supplierTable.resetPage() }}
+                        />
+                        <span>Show deleted</span>
+                      </label>
+                    </MoreFiltersPopover>
+                  </TableToolbar>
+                </div>
+
+                <div className="supplier-list-head" aria-hidden="true">
+                  <span>Supplier</span>
+                  <span>Status</span>
+                  <span>Needs attention</span>
+                  <span>Source</span>
+                  <span className="supplier-list-head-actions">Actions</span>
+                </div>
+                <div id="supplier-list-panel" className="supplier-verification-table" aria-labelledby="supplier-registrations-heading" role="list">
                   {supplierLoading && supplierRegistrations.length === 0 && (
                     <div className="supplier-verification-row-card" role="listitem" aria-busy="true"><SkeletonRows count={3} /></div>
                   )}
 
                   {!supplierLoading && supplierTable.total === 0 && (
-                    <div className="supplier-verification-row-card" role="listitem">
-                      {supplierRegistrations.length === 0
-                        ? 'No supplier registrations yet. New registrations appear here for BAC review.'
-                        : 'No suppliers match your search or status filter.'}
+                    <div className="supplier-verification-row-card supplier-list-empty" role="listitem">
+                      {supplierRegistrations.length === 0 ? (
+                        <p>No supplier registrations yet. New registrations appear here for BAC review.</p>
+                      ) : supplierView === 'attention' && !supplierTable.query && supplierFilterCount === 0 ? (
+                        <>
+                          <p><strong>Nothing needs attention right now.</strong> No documents to verify, nothing expired and no profile changes waiting.</p>
+                          <button type="button" className="btn-sm btn-secondary" onClick={() => selectSupplierView('all')}>Show all suppliers</button>
+                        </>
+                      ) : (
+                        <>
+                          <p>No suppliers match your search or filters.</p>
+                          <button type="button" className="btn-sm btn-secondary" onClick={() => { clearSupplierFilters(); supplierTable.setQuery(''); selectSupplierView('all') }}>Clear filters</button>
+                        </>
+                      )}
                     </div>
                   )}
 
                   {filteredSuppliers.map((item) => {
-                    const statusMeta = getSupplierStatusMeta(item.status)
+                    const statusPill = supplierStatusPill(item)
                     const isSelected = selectedSupplierId === item.id
                     const source = item.source || 'self_registered'
+                    const name = item.company_name || 'Unnamed Supplier'
                     const invitationMeta = item.invitation ? INVITATION_STATUS_META[item.invitation.status] : null
-                    const canResendInvitation = item.invitation && item.invitation.status !== 'accepted'
+                    const canResendInvitation = !item.is_deleted && item.invitation && item.invitation.status !== 'accepted'
+                    const decision = rowDecision(item)
+                    const menuItems = item.is_deleted ? [
+                      { key: 'restore', label: 'Restore', icon: <RotateCcw size={14} aria-hidden="true" />, onSelect: () => { setSupplierStatusError(''); setSupplierStatusAction({ supplier: item, mode: 'restore' }) } },
+                      { key: 'history', label: 'History', icon: <History size={14} aria-hidden="true" />, onSelect: () => setSupplierHistory(item) },
+                    ] : [
+                      ...(decision ? [
+                        { key: 'approve', label: 'Approve registration', icon: <CheckCircle size={14} aria-hidden="true" />, disabled: Boolean(decision.approve), reason: decision.approve, onSelect: () => decideFromList(item, 'Approved') },
+                        { key: 'reject', label: 'Reject registration', icon: <XCircle size={14} aria-hidden="true" />, danger: true, disabled: Boolean(decision.reject), reason: decision.reject, onSelect: () => decideFromList(item, 'Rejected') },
+                      ] : []),
+                      item.is_active === false
+                        ? { key: 'reactivate', label: 'Reactivate', icon: <UserCheck size={14} aria-hidden="true" />, onSelect: () => { setSupplierStatusError(''); setSupplierStatusAction({ supplier: item, mode: 'reactivate' }) } }
+                        : { key: 'deactivate', label: 'Deactivate', icon: <UserX size={14} aria-hidden="true" />, danger: true, onSelect: () => { setSupplierStatusError(''); setSupplierStatusAction({ supplier: item, mode: 'deactivate' }) } },
+                      { key: 'history', label: 'History', icon: <History size={14} aria-hidden="true" />, onSelect: () => setSupplierHistory(item) },
+                      { key: 'delete', label: 'Delete', icon: <Trash2 size={14} aria-hidden="true" />, danger: true, disabled: supplierDeletingId === item.id, onSelect: () => requestSupplierDelete(item.id) },
+                    ]
                     return (
-                      // Mouse users can click anywhere on the card; keyboard and
-                      // screen reader users use the card's own buttons.
+                      // Mouse users can click anywhere on the row; keyboard and
+                      // screen reader users use its Review button and menu.
                       <div
                         key={item.id}
                         role="listitem"
                         className={`supplier-verification-row-card ${isSelected ? 'selected' : ''}${item.is_deleted ? ' is-deleted' : ''}${item.is_active === false ? ' is-deactivated' : ''}`}
                         onClick={() => { if (!item.is_deleted) handleSelectSupplier(item) }}
                       >
-                        <div className="supplier-card-main">
-                          <div className="supplier-card-heading">
-                            <div className="supplier-card-title-group">
-                              <span className="supplier-id-pill">#{item.id}</span>
-                              <div>
-                                <div className="supplier-name">{item.company_name || 'Unnamed Supplier'}</div>
-                                <div className="supplier-subtext">{item.business_type || 'N/A'}</div>
-                              </div>
-                            </div>
-                            <span className="supplier-card-badges">
-                              <span className={`status-badge ${statusMeta.className}`}>{statusMeta.label}</span>
-                              <span className={`status-badge supplier-source-badge source-${source}`}>{SUPPLIER_SOURCE_LABELS[source] || source}</span>
-                              {item.is_deleted && <span className="account-state-badge account-state-badge--deleted">Deleted</span>}
-                              {item.is_active === false && <span className="account-state-badge account-state-badge--inactive">Deactivated</span>}
-                              {!item.is_deleted && <DocumentFlagBadges codes={item.document_flag_codes} />}
-                              {item.new_change_count > 0 && (
-                                <span
-                                  className="status-badge status-review"
-                                  title={item.last_change_at ? `Last changed ${new Date(item.last_change_at).toLocaleString()}` : undefined}
-                                >
-                                  {item.new_change_count} new {item.new_change_count === 1 ? 'change' : 'changes'}
-                                </span>
-                              )}
-                            </span>
-                          </div>
-
-                          <div className="supplier-card-details">
-                            <div className="supplier-card-detail-row">
-                              <span className="supplier-info-label">Contact</span>
-                              <span>{item.contact_person || item.email || 'N/A'}</span>
-                            </div>
-                            <div className="supplier-card-detail-row">
-                              <span className="supplier-info-label">Email</span>
-                              <span>{item.email || 'N/A'}</span>
-                            </div>
+                        <div className="supplier-row">
+                          <div className="supplier-row-main">
+                            <div className="supplier-name">{name}</div>
+                            <div className="supplier-subtext">{supplierSubtitle(item) || 'No business type'}</div>
                             {item.is_deleted && (
-                              <div className="supplier-card-detail-row account-state-row">
-                                <span className="supplier-info-label">Deleted</span>
-                                <span>
-                                  {item.deleted_at ? formatPostingDate(item.deleted_at) : ''}{item.deleted_by ? ` by ${item.deleted_by}` : ''}
-                                  {item.delete_reason && <span className="account-state-reason">Reason: {item.delete_reason}</span>}
-                                </span>
+                              <div className="supplier-row-note">
+                                Deleted {item.deleted_at ? formatPostingDate(item.deleted_at) : ''}{item.deleted_by ? ` by ${item.deleted_by}` : ''}
+                                {item.delete_reason && <span className="account-state-reason">Reason: {item.delete_reason}</span>}
                               </div>
                             )}
                             {item.is_active === false && !item.is_deleted && (
-                              <div className="supplier-card-detail-row account-state-row">
-                                <span className="supplier-info-label">Deactivated</span>
-                                <span>
-                                  {item.deactivated_at ? formatPostingDate(item.deactivated_at) : ''}{item.deactivated_by ? ` by ${item.deactivated_by}` : ''}
-                                  {item.deactivation_reason && <span className="account-state-reason">Reason: {item.deactivation_reason}</span>}
-                                </span>
+                              <div className="supplier-row-note">
+                                Deactivated {item.deactivated_at ? formatPostingDate(item.deactivated_at) : ''}{item.deactivated_by ? ` by ${item.deactivated_by}` : ''}
+                                {item.deactivation_reason && <span className="account-state-reason">Reason: {item.deactivation_reason}</span>}
                               </div>
                             )}
                             {invitationMeta && (
-                              <div className="supplier-card-detail-row">
-                                <span className="supplier-info-label">Invitation</span>
-                                <span className="supplier-invitation-status">
-                                  <span className={`status-badge ${invitationMeta.className}`}>{invitationMeta.label}</span>
-                                  <span className="supplier-subtext">
-                                    {item.invitation.status === 'accepted'
-                                      ? `Accepted ${new Date(item.invitation.accepted_at).toLocaleDateString()}`
-                                      : item.invitation.status === 'expired'
-                                        ? `Expired ${new Date(item.invitation.expires_at).toLocaleDateString()}`
-                                        : `Sent ${new Date(item.invitation.sent_at).toLocaleDateString()}, expires ${new Date(item.invitation.expires_at).toLocaleDateString()}`}
-                                  </span>
+                              <div className="supplier-row-note supplier-invitation-status">
+                                <span className={`status-badge ${invitationMeta.className}`}>{invitationMeta.label}</span>
+                                <span className="supplier-subtext">
+                                  {item.invitation.status === 'accepted'
+                                    ? `Accepted ${new Date(item.invitation.accepted_at).toLocaleDateString()}`
+                                    : item.invitation.status === 'expired'
+                                      ? `Expired ${new Date(item.invitation.expires_at).toLocaleDateString()}`
+                                      : `Sent ${new Date(item.invitation.sent_at).toLocaleDateString()}, expires ${new Date(item.invitation.expires_at).toLocaleDateString()}`}
                                 </span>
+                                {canResendInvitation && (
+                                  <button
+                                    className="link-like"
+                                    type="button"
+                                    aria-label={`Resend invitation to ${name}`}
+                                    onClick={(event) => { event.stopPropagation(); handleResendInvitation(item) }}
+                                    disabled={resendingInvitationId === item.id}
+                                  >
+                                    <Mail size={13} aria-hidden="true" /> {resendingInvitationId === item.id ? 'Sending…' : 'Resend invitation'}
+                                  </button>
+                                )}
                               </div>
                             )}
                           </div>
-
-                          {item.is_deleted ? (
-                          <div className="supplier-card-actions">
-                            <button
-                              className="supplier-inline-action-btn approve"
-                              type="button"
-                              aria-label={`Restore ${item.company_name || 'supplier'}`}
-                              onClick={(event) => {
-                                event.stopPropagation()
-                                setSupplierStatusError('')
-                                setSupplierStatusAction({ supplier: item, mode: 'restore' })
-                              }}
-                            >
-                              <RotateCcw size={14} />
-                              <span>Restore</span>
-                            </button>
-                            <button
-                              className="supplier-inline-action-btn view"
-                              type="button"
-                              aria-label={`History of ${item.company_name || 'supplier'}`}
-                              onClick={(event) => {
-                                event.stopPropagation()
-                                setSupplierHistory(item)
-                              }}
-                            >
-                              <History size={14} />
-                              <span>History</span>
-                            </button>
+                          <div className="supplier-row-status">
+                            <span className="sr-only">Status: </span>
+                            <span className={`status-badge ${statusPill.className}`}>{statusPill.label}</span>
                           </div>
-                          ) : (
-                          <div className="supplier-card-actions">
-                            <button
-                              className="supplier-inline-action-btn view"
-                              type="button"
-                              title="Review"
-                              aria-label={`View details for ${item.company_name || 'supplier'}`}
-                              onClick={(event) => {
-                                event.stopPropagation()
-                                handleSelectSupplier(item)
-                              }}
-                            >
-                              <Eye size={14} />
-                              <span>View Details</span>
-                            </button>
-                            {canResendInvitation && (
+                          <div className="supplier-row-attention" onClick={(event) => event.stopPropagation()}>
+                            <span className="sr-only">Needs attention: </span>
+                            <AttentionCell items={attentionItems(item)} supplierName={name} />
+                          </div>
+                          <div className="supplier-row-source">
+                            {SOURCE_TAGS[source] && <span className={`supplier-source-tag source-${source}`}>{SOURCE_TAGS[source]}</span>}
+                          </div>
+                          <div className="supplier-row-actions" onClick={(event) => event.stopPropagation()}>
+                            {!item.is_deleted && (
                               <button
-                                className="supplier-inline-action-btn view"
+                                className="btn-sm btn-secondary"
                                 type="button"
-                                aria-label={`Resend invitation to ${item.company_name || 'supplier'}`}
-                                onClick={(event) => {
-                                  event.stopPropagation()
-                                  handleResendInvitation(item)
-                                }}
-                                disabled={resendingInvitationId === item.id}
+                                aria-label={`Review ${name}`}
+                                onClick={() => handleSelectSupplier(item)}
                               >
-                                <Mail size={14} />
-                                <span>{resendingInvitationId === item.id ? 'Sending…' : 'Resend invitation'}</span>
+                                Review
                               </button>
                             )}
-                            {item.status !== 'Approved' && (
-                              <>
-                                <button
-                                  className="supplier-inline-action-btn approve"
-                                  type="button"
-                                  title="Approve"
-                                  onClick={(event) => {
-                                    event.stopPropagation()
-                                    handleApprove(item.id)
-                                  }}
-                                  disabled={supplierActioningId === item.id}
-                                >
-                                  <Check size={14} />
-                                  <span>Approve</span>
-                                </button>
-                                <button
-                                  className="supplier-inline-action-btn reject"
-                                  type="button"
-                                  title="Reject"
-                                  onClick={(event) => {
-                                    event.stopPropagation()
-                                    handleReject(item.id)
-                                  }}
-                                  disabled={supplierActioningId === item.id}
-                                >
-                                  <X size={14} />
-                                  <span>Reject</span>
-                                </button>
-                              </>
-                            )}
-                            <button
-                              className="supplier-inline-action-btn reject"
-                              type="button"
-                              title="Delete Account"
-                              onClick={(event) => {
-                                event.stopPropagation()
-                                requestSupplierDelete(item.id)
-                              }}
-                              disabled={supplierDeletingId === item.id}
-                            >
-                              <Trash2 size={14} />
-                              <span>Delete Account</span>
-                            </button>
+                            <RowActionsMenu label={`More actions for ${name}`} items={menuItems} />
                           </div>
-                          )}
                         </div>
                       </div>
                     )
@@ -5309,7 +5330,6 @@ const Admin = () => {
                           const spec = selectedSupplierDetails.document_fields?.[document.doc_type]
                           const label = spec?.label || getDocumentLabel(document.doc_type)
                           const title = document.details?.document_title ? `${label}: ${document.details.document_title}` : label
-                          const verifyBlocker = currentStatus === 'Verified' ? '' : documentVerifyBlocker(document)
                           const warnings = document.warnings || []
                           return (
                             <div key={document.id} className={`supplier-document-card${document.superseded ? ' is-superseded' : ''}`}>
@@ -5335,14 +5355,17 @@ const Admin = () => {
                                   ))}
                                 </ul>
                               )}
+                              {/* Verify and Reject live in the side-by-side review only, so a
+                                  decision always follows comparing the details with the file. */}
                               <div className="supplier-document-actions">
-                                <div className="document-verification-actions" aria-label={`Verification actions for ${title}`}>
-                                  <button type="button" className={`btn-sm document-status-btn document-status-verify ${currentStatus === 'Verified' ? 'selected' : ''}`} onClick={() => handleDocumentStatusChange(document.id, 'Verified')} disabled={Boolean(verifyBlocker)} aria-describedby={verifyBlocker ? `doc-${document.id}-verify-hint` : undefined}>Verify</button>
-                                  <button type="button" className={`btn-sm document-status-btn document-status-reject ${currentStatus === 'Rejected' ? 'selected' : ''}`} onClick={() => handleDocumentStatusChange(document.id, 'Rejected')}>Reject</button>
-                                </div>
-                                <button className="btn-sm btn-secondary document-preview-btn" type="button" onClick={() => openPreview(document)}>{spec ? 'Check details' : 'Preview'}</button>
+                                <button className={`btn-sm ${!document.superseded && currentStatus === 'Pending' ? 'btn-primary' : 'btn-secondary'} document-preview-btn`} type="button"
+                                  onClick={() => openPreview(document)} aria-label={`Review ${title}`}>
+                                  <Eye size={14} aria-hidden="true" /> {document.superseded || currentStatus !== 'Pending' ? 'View review' : 'Review document'}
+                                </button>
+                                {!document.superseded && currentStatus === 'Pending' && (
+                                  <span className="doc-verify-hint">Not reviewed yet</span>
+                                )}
                               </div>
-                              {verifyBlocker && <p className="doc-verify-hint" id={`doc-${document.id}-verify-hint`}>{verifyBlocker} Use Check details to compare them with the file.</p>}
                             </div>
                           )
                         })}
@@ -5359,15 +5382,13 @@ const Admin = () => {
                     <aside className="supplier-review-aside" aria-label="Administrative review">
                     <div className="supplier-detail-panel">
                       <div className="supplier-panel-title">Administrative Review</div>
-                      <p className="supplier-subtext">Capture review notes and finalize the supplier decision.</p>
-                      <label className="supplier-review-label" htmlFor="review-remarks">Review Remarks</label>
-                      <textarea
-                        id="review-remarks"
-                        className="supplier-review-textarea"
-                        value={reviewRemarks}
-                        onChange={(event) => setReviewRemarks(event.target.value)}
-                        placeholder="Example: Business Permit is expired."
-                      />
+                      <p className="supplier-subtext">Review the documents, then decide. You write the remarks for the supplier with the decision.</p>
+                      {selectedSupplierDetails.review_remarks && (
+                        <div className="previous-remarks">
+                          <span>Last remarks sent to the supplier</span>
+                          <p>{selectedSupplierDetails.review_remarks}</p>
+                        </div>
+                      )}
                       <div className="supplier-action-section">
                         <div className="supplier-action-heading">Actions</div>
                         <div className="supplier-action-row">
@@ -5377,18 +5398,25 @@ const Admin = () => {
                               {supplierActioningId === selectedSupplierDetails.id ? 'Saving...' : 'Apply Document Changes'}
                             </button>
                           )}
-                          {selectedSupplierDetails.status !== 'Approved' && (
-                            <>
-                            <button className="btn btn-login supplier-action-btn supplier-action-btn-primary" type="button" onClick={() => handleApprove(selectedSupplierDetails.id)} disabled={supplierActioningId === selectedSupplierDetails.id}>
-                              <Check size={16} />
-                              Approve Registration
-                            </button>
-                            <button className="btn btn-danger supplier-action-btn supplier-action-btn-danger" type="button" onClick={() => handleReject(selectedSupplierDetails.id)} disabled={supplierActioningId === selectedSupplierDetails.id}>
-                              <X size={16} />
-                              Reject Registration
-                            </button>
-                            </>
-                          )}
+                          {selectedSupplierDetails.status !== 'Approved' && (() => {
+                            const blockers = registrationBlockers(selectedSupplierDetails)
+                            return (
+                              <>
+                                <button className="btn btn-login supplier-action-btn supplier-action-btn-primary" type="button" onClick={() => handleApprove(selectedSupplierDetails.id)}
+                                  disabled={supplierActioningId === selectedSupplierDetails.id || Boolean(blockers.approve)} aria-describedby={blockers.approve ? 'approve-blocker' : undefined}>
+                                  <Check size={16} />
+                                  Approve Registration
+                                </button>
+                                {blockers.approve && <p className="doc-verify-hint" id="approve-blocker">{blockers.approve}</p>}
+                                <button className="btn btn-danger supplier-action-btn supplier-action-btn-danger" type="button" onClick={() => handleReject(selectedSupplierDetails.id)}
+                                  disabled={supplierActioningId === selectedSupplierDetails.id || Boolean(blockers.reject)} aria-describedby={blockers.reject ? 'reject-blocker' : undefined}>
+                                  <X size={16} />
+                                  Reject Registration
+                                </button>
+                                {blockers.reject && <p className="doc-verify-hint" id="reject-blocker">{blockers.reject}</p>}
+                              </>
+                            )
+                          })()}
                           <button className="btn btn-secondary supplier-action-btn supplier-action-btn-outline" type="button" onClick={() => handleRequestCompliance(selectedSupplierDetails.id)} disabled={supplierActioningId === selectedSupplierDetails.id}>
                             <FileText size={16} />
                             Request Additional Documents
@@ -5427,6 +5455,7 @@ const Admin = () => {
               const label = spec?.label || getDocumentLabel(document.doc_type)
               const status = documentStatusDrafts[document.id] || document.verification_status
               const verifyBlocker = status === 'Verified' ? '' : documentVerifyBlocker(document)
+              const rejectBlocker = status === 'Rejected' ? '' : documentRejectBlocker(document)
               const preview = String(document.file_url || '').toLowerCase().endsWith('.pdf') ? (
                 <iframe className="supplier-preview-frame" src={document.file_url} title={document.original_name || document.doc_type} />
               ) : (
@@ -5438,20 +5467,19 @@ const Admin = () => {
                 <Modal
                   labelledBy="doc-preview-title"
                   overlayClassName="supplier-preview-overlay"
-                  className={`supplier-preview-modal modal-lg${spec ? ' doc-check-modal' : ''}`}
+                  className="supplier-preview-modal modal-lg doc-check-modal"
                   onClose={closePreview}
                 >
                   <div className="supplier-preview-header">
                     <div>
-                      <h3 className="supplier-panel-title" id="doc-preview-title">{spec ? 'Check document' : 'Document Preview'}: {label}</h3>
+                      <h3 className="supplier-panel-title" id="doc-preview-title">Review document: {label}</h3>
                       <div className="supplier-subtext">{document.original_name || document.doc_type}</div>
                     </div>
                     <button className="icon-action-btn" type="button" onClick={closePreview} aria-label="Close preview">
                       <X size={14} aria-hidden="true" />
                     </button>
                   </div>
-                  {spec ? (
-                    <div className="doc-check-layout">
+                  <div className="doc-check-layout">
                       <div className="doc-check-preview">{preview}</div>
                       <section className="doc-check-side" aria-labelledby="doc-check-side-title">
                         <h4 id="doc-check-side-title">Declared by the supplier</h4>
@@ -5466,20 +5494,32 @@ const Admin = () => {
                             handleSelectSupplier(supplierRegistrations.find((item) => item.id === supplierId) || { id: supplierId })
                           }}
                         />
-                        <div className="doc-check-actions">
-                          <button type="button" className="btn btn-primary" disabled={Boolean(verifyBlocker) || status === 'Verified'}
-                            aria-describedby={verifyBlocker ? 'doc-check-verify-hint' : undefined}
-                            onClick={() => { handleDocumentStatusChange(document.id, 'Verified'); closePreview() }}>
-                            <Check size={16} aria-hidden="true" /> {status === 'Verified' ? 'Verified' : 'Verify document'}
-                          </button>
-                          <button type="button" className="btn btn-secondary" onClick={closePreview}>Done</button>
-                          <p className="field-hint" id="doc-check-verify-hint">
-                            {status === 'Verified' ? 'This document is verified.' : verifyBlocker || 'Every detail matches.'} Your checks are saved with Apply Document Changes or the supplier decision.
-                          </p>
-                        </div>
+                        {!document.superseded && (
+                          <div className="doc-check-actions">
+                            <button type="button" className="btn btn-primary" disabled={Boolean(verifyBlocker) || status === 'Verified'}
+                              aria-describedby="doc-check-verify-hint"
+                              onClick={() => { handleDocumentStatusChange(document.id, 'Verified'); closePreview() }}>
+                              <Check size={16} aria-hidden="true" /> {status === 'Verified' ? 'Verified' : 'Verify document'}
+                            </button>
+                            <button type="button" className="btn btn-danger" disabled={Boolean(rejectBlocker) || status === 'Rejected'}
+                              aria-describedby="doc-check-verify-hint"
+                              onClick={() => { handleDocumentStatusChange(document.id, 'Rejected'); closePreview() }}>
+                              <X size={16} aria-hidden="true" /> {status === 'Rejected' ? 'Rejected' : 'Reject document'}
+                            </button>
+                            <button type="button" className="btn btn-secondary" onClick={closePreview}>Done</button>
+                            <p className="field-hint" id="doc-check-verify-hint">
+                              {status === 'Verified' ? 'This document is verified.'
+                                : status === 'Rejected' ? 'This document is rejected.'
+                                  : checkedFields(spec, document).length === 0 ? 'Check the file itself, then verify or reject it.'
+                                    : verifyBlocker && rejectBlocker ? `${verifyBlocker} To reject it, mark the detail that does not match.`
+                                      : verifyBlocker || 'Every detail matches.'}
+                              {' '}Your review is saved with Apply Document Changes or the supplier decision.
+                            </p>
+                          </div>
+                        )}
                       </section>
                     </div>
-                  ) : preview}
+
                 </Modal>
               )
             })()}
@@ -5819,7 +5859,8 @@ const Admin = () => {
         )}
 
         {currentTab === 'rfq-responses' && <AdminRFQManagement apiBaseUrl={apiBaseUrl} />}
-        {currentTab === 'manual-rfqs' && <ManualRFQsView apiBaseUrl={apiBaseUrl} />}
+        {/* Old links to the former Manual RFQs page open its tab here. */}
+        {currentTab === 'manual-rfqs' && <AdminRFQManagement apiBaseUrl={apiBaseUrl} initialView="manual" />}
         {currentTab === 'audit-trail' && (
           <AuditTrailPage
             apiBaseUrl={apiBaseUrl}
@@ -5917,7 +5958,7 @@ const Admin = () => {
 
             <section className="pr-monitor-section" aria-labelledby="pr-monitor-heading">
             <h2 id="pr-monitor-heading" className="pr-monitor-title">Numbered Purchase Requests</h2>
-            <TableToolbar table={prMonitorTable} searchLabel="Search numbered PRs" searchPlaceholder="PR number, entity, office or category" noun="Purchase Request" density={density} onDensityChange={setDensity}>
+            <TableToolbar table={prMonitorTable} searchLabel="Search numbered PRs" searchPlaceholder="PR number, entity, office or category" noun="Purchase Request">
               <div className="data-toolbar-field">
                 <label htmlFor="pr-status-filter">Status</label>
                 <select id="pr-status-filter" value={prStatusFilter} onChange={(event) => { setPrStatusFilter(event.target.value); prMonitorTable.resetPage() }}>
@@ -5939,7 +5980,7 @@ const Admin = () => {
                 <span>Show deleted</span>
               </label>
             </TableToolbar>
-            <div className="table-scroll" data-density={density}>
+            <div className="table-scroll">
               <table className="data-table pr-table responsive-table" aria-labelledby="pr-monitor-heading">
                 <thead>
                   <tr>
@@ -7690,6 +7731,8 @@ const Supplier = () => {
     setCurrentPage(page)
     window.scrollTo(0, 0)
   }
+  // The dashboard's renewal banner opens the profile at its documents.
+  const [profileFocus, setProfileFocus] = React.useState('')
 
   const isApproved = supplierStatus === 'Approved'
   const isCompliance = supplierStatus === 'For Compliance'
@@ -7725,11 +7768,11 @@ const Supplier = () => {
           <Breadcrumbs items={[{ label: 'Supplier portal', onClick: () => handlePageChange('dashboard') }, { label: SUPPLIER_PAGE_LABELS[currentPage] || currentPage }]} />
         )}
         <ErrorBoundary resetKey={currentPage}>
-        {currentPage === 'dashboard' && <SupplierDashboard supplierId={supplierId} apiBaseUrl={apiBaseUrl} supplierStatus={supplierStatus} onSummary={handleDashboardSummary} onOpenProfile={() => handlePageChange('profile')} />}
+        {currentPage === 'dashboard' && <SupplierDashboard supplierId={supplierId} apiBaseUrl={apiBaseUrl} supplierStatus={supplierStatus} onSummary={handleDashboardSummary} onOpenProfile={() => { setProfileFocus('documents'); handlePageChange('profile') }} />}
         {currentPage === 'opportunities' && (isApproved ? <ProcurementOpportunities supplierId={supplierId} apiBaseUrl={apiBaseUrl} /> : <SupplierAccessStatus status={supplierStatus} isRejected={isRejected} isCompliance={isCompliance} isPending={isPending} />)}
         {currentPage === 'quotations' && (isApproved ? <MyQuotations supplierId={supplierId} apiBaseUrl={apiBaseUrl} /> : <SupplierAccessStatus status={supplierStatus} isRejected={isRejected} isCompliance={isCompliance} isPending={isPending} />)}
         {currentPage === 'rfqs' && (isApproved ? <SupplierRFQs supplierId={supplierId} apiBaseUrl={apiBaseUrl} onAwaitingCountChange={setRfqsAwaiting} /> :<SupplierAccessStatus status={supplierStatus} isRejected={isRejected} isCompliance={isCompliance} isPending={isPending} />)}
-        {currentPage === 'profile' && <CompanyProfile supplierId={supplierId} apiBaseUrl={apiBaseUrl} onStatusChange={handleStatusChange} />}
+        {currentPage === 'profile' && <CompanyProfile supplierId={supplierId} apiBaseUrl={apiBaseUrl} onStatusChange={handleStatusChange} focus={profileFocus} onFocusDone={() => setProfileFocus('')} />}
         {currentPage === 'notifications' && <SupplierNotifications supplierId={supplierId} apiBaseUrl={apiBaseUrl} />}
         </ErrorBoundary>
       </div>
@@ -8158,6 +8201,14 @@ const SupplierDashboard = ({ supplierId, apiBaseUrl, supplierStatus, onSummary, 
   }, [supplierId, apiBaseUrl, reloadToken])
 
   const renewals = summary?.document_renewals || []
+  const expiredRequired = renewals.filter((item) => item.code === 'expired' && item.required)
+  const renewalHeading = expiredRequired.some((item) => !item.renewal_pending)
+    ? 'An expired document is keeping you out of new RFQs'
+    : expiredRequired.length > 0
+      ? 'Your renewal is with the BAC. Until it is verified, you are left out of new RFQs'
+      : renewals.every((item) => item.renewal_pending)
+        ? 'Your renewal is with the BAC'
+        : 'Renew these documents to keep receiving RFQs'
 
   if (loading) {
     return (
@@ -8190,11 +8241,7 @@ const SupplierDashboard = ({ supplierId, apiBaseUrl, supplierStatus, onSummary, 
         <section className={`renewal-banner${renewals.some((item) => item.code === 'expired') ? ' is-expired' : ''}`} aria-labelledby="renewal-banner-title">
           <AlertTriangle size={18} aria-hidden="true" />
           <div className="renewal-banner-body">
-            <h2 id="renewal-banner-title">
-              {renewals.some((item) => item.code === 'expired' && item.required && !item.renewal_pending)
-                ? 'An expired document is keeping you out of new RFQs'
-                : 'Renew these documents to keep receiving RFQs'}
-            </h2>
+            <h2 id="renewal-banner-title">{renewalHeading}</h2>
             <ul>
               {renewals.map((item) => (
                 <li key={item.document_id}>
@@ -8219,7 +8266,9 @@ const SupplierDashboard = ({ supplierId, apiBaseUrl, supplierStatus, onSummary, 
         </span>
         <h2>{supplierStatus === 'Approved' ? 'Your supplier account is active' : supplierStatus === 'For Compliance' ? 'BAC needs additional information' : supplierStatus === 'Rejected' ? 'Registration requires action' : 'Your account is under review'}</h2>
         <p>
-          {supplierStatus === 'Approved'
+          {supplierStatus === 'Approved' && summary?.documents_eligible === false
+            ? 'Your account is approved, but you are not matched to new opportunities or sent new RFQs until your documents are in order (see above). RFQs you already received are not affected.'
+            : supplierStatus === 'Approved'
             ? 'Your account is active and you can review procurement opportunities, submit quotations, and monitor updates.'
             : supplierStatus === 'For Compliance'
               ? 'Please review BAC comments in your profile and upload any missing or corrected documents.'
@@ -8658,7 +8707,7 @@ const getSupplierDocumentStatusMeta = (status) => {
 // (or the phone number, or categories) sends the account back to BAC review.
 const SUPPLIER_REVIEWED_PROFILE_FIELDS = ['business_address', 'contact_person', 'email', 'nature_of_business', 'goods_services']
 
-const CompanyProfile = ({ supplierId, apiBaseUrl, onStatusChange }) => {
+const CompanyProfile = ({ supplierId, apiBaseUrl, onStatusChange, focus, onFocusDone }) => {
   const [profile, setProfile] = React.useState(null)
   const [categories, setCategories] = React.useState([])
   const [selectedCategories, setSelectedCategories] = React.useState([])
@@ -8673,6 +8722,9 @@ const CompanyProfile = ({ supplierId, apiBaseUrl, onStatusChange }) => {
   const [uploadDetailErrors, setUploadDetailErrors] = React.useState({})
   // The document whose renewal is being uploaded.
   const [renewalDoc, setRenewalDoc] = React.useState(null)
+  const [renewalFileError, setRenewalFileError] = React.useState('')
+  const toast = useToast()
+  const documentsRef = React.useRef(null)
   const [resubmitting, setResubmitting] = React.useState('')
   const [resubmitConfirm, setResubmitConfirm] = React.useState(null)
   const [categoryConfirm, setCategoryConfirm] = React.useState(false)
@@ -8852,6 +8904,13 @@ const CompanyProfile = ({ supplierId, apiBaseUrl, onStatusChange }) => {
 
   // A renewal: a new document with new details, Pending until the BAC
   // verifies it. The current one stays on file and keeps counting until then.
+  const closeRenewal = () => {
+    if (renewalDoc) setResubmitFiles((current) => ({ ...current, [renewalDoc.doc_type]: null }))
+    setRenewalFileError('')
+    setMessage(null)
+    setRenewalDoc(null)
+  }
+
   const handleRenewal = async (document) => {
     const data = await postDocument(document.doc_type)
     if (!data) return
@@ -8864,9 +8923,12 @@ const CompanyProfile = ({ supplierId, apiBaseUrl, onStatusChange }) => {
     }))
     setRenewalDoc(null)
     const label = getSupplierDocumentLabel(document.doc_type)
-    setMessage({ type: 'success', text: document.validity_flag === 'expired'
+    const text = document.validity_flag === 'expired'
       ? `Renewed ${label} uploaded. The BAC will verify it; until then you are not matched to new opportunities.`
-      : `Renewed ${label} uploaded. The BAC will verify it; your current ${label} stays valid until then.` })
+      : `Renewed ${label} uploaded. The BAC will verify it; your current ${label} stays valid until then.`
+    // The page message sits at the top, out of view from the documents list.
+    setMessage({ type: 'success', text })
+    toast.success(text)
   }
 
   const detailFieldsFor = (docType, idPrefix, title) => (
@@ -8910,11 +8972,26 @@ const CompanyProfile = ({ supplierId, apiBaseUrl, onStatusChange }) => {
     setMessage({ type: 'success', text: `${getSupplierDocumentLabel(docType)} uploaded. The BAC will verify it.` })
   }
 
+  // Opened from the dashboard's renewal banner: go straight to the documents.
+  React.useEffect(() => {
+    if (focus !== 'documents' || !profile) return
+    const section = documentsRef.current
+    if (section) {
+      section.scrollIntoView?.({ behavior: 'smooth', block: 'start' })
+      section.focus({ preventScroll: true })
+    }
+    onFocusDone?.()
+  }, [focus, profile, onFocusDone])
+
   if (!profile) return <SkeletonRows count={5} />
 
   const missingDocuments = profile.missing_documents || []
-  // The documents on file now: replaced ones are kept for the record only.
-  const currentDocuments = (profile.documents || []).filter((document) => !document.superseded)
+  // The documents on file now (replaced ones are kept for the record only),
+  // those to renew first.
+  const renewalOrder = { expired: 0, expiring_soon: 1 }
+  const currentDocuments = (profile.documents || [])
+    .filter((document) => !document.superseded)
+    .sort((a, b) => (renewalOrder[a.validity_flag] ?? 2) - (renewalOrder[b.validity_flag] ?? 2))
 
   return (
     <div className="supplier-content-inner">
@@ -8971,7 +9048,9 @@ const CompanyProfile = ({ supplierId, apiBaseUrl, onStatusChange }) => {
             <div className="profile-card" style={{ marginTop: '1rem' }}>
               <h3>Onboarding progress</h3>
               <p>
-                {profile.status === 'Approved'
+                {profile.status === 'Approved' && profile.document_state && !profile.document_state.eligible
+                  ? 'Your account is approved, but you are left out of new opportunities and RFQs until the BAC verifies the documents marked below.'
+                  : profile.status === 'Approved'
                   ? 'Your supplier account is active and ready for procurement activity.'
                   : profile.status === 'For Compliance'
                     ? 'BAC has requested updates or missing documents. Review the remarks below and resubmit the required materials.'
@@ -9031,7 +9110,7 @@ const CompanyProfile = ({ supplierId, apiBaseUrl, onStatusChange }) => {
             )}
 
             {currentDocuments.length > 0 && (
-              <section className="profile-card profile-documents" aria-labelledby="profile-documents-title">
+              <section className="profile-card profile-documents" aria-labelledby="profile-documents-title" ref={documentsRef} tabIndex={-1}>
                 <h3 id="profile-documents-title">Eligibility documents</h3>
                 <p className="supplier-subtext">What you declared for each document. Renew a document before it expires to keep receiving new opportunities.</p>
                 <ul className="profile-document-list">
@@ -9070,8 +9149,8 @@ const CompanyProfile = ({ supplierId, apiBaseUrl, onStatusChange }) => {
                 <Modal
                   labelledBy="renewal-title"
                   overlayClassName="supplier-preview-overlay"
-                  className="supplier-preview-modal modal-md profile-resubmit-card"
-                  onClose={() => setRenewalDoc(null)}
+                  className="supplier-preview-modal modal-md profile-renewal-modal"
+                  onClose={closeRenewal}
                   dismissible={resubmitting !== docType}
                 >
                   <div className="supplier-preview-header">
@@ -9079,28 +9158,36 @@ const CompanyProfile = ({ supplierId, apiBaseUrl, onStatusChange }) => {
                       <h3 id="renewal-title">Upload renewal: {label}</h3>
                       <p className="supplier-subtext">
                         {renewalDoc.validity_flag === 'expired'
-                          ? `Your ${label} expired on ${formatValue({ type: 'date' }, renewalDoc.valid_until)}. Upload the renewed document and its details.`
-                          : `Your ${label} is valid until ${formatValue({ type: 'date' }, renewalDoc.valid_until)}. It stays on file and keeps counting until the BAC verifies the renewal.`}
+                          ? `Your ${label} expired on ${formatValue({ type: 'date' }, renewalDoc.valid_until)}. Upload the renewed document and enter its details as printed on it.`
+                          : `Your ${label} is valid until ${formatValue({ type: 'date' }, renewalDoc.valid_until)}. It keeps counting until the BAC verifies the renewal.`}
                       </p>
                     </div>
-                    <button type="button" className="icon-action-btn" onClick={() => setRenewalDoc(null)} aria-label="Close renewal">×</button>
+                    <button type="button" className="icon-action-btn" onClick={closeRenewal} aria-label="Close renewal" disabled={resubmitting === docType}>
+                      <X size={14} aria-hidden="true" />
+                    </button>
                   </div>
                   <div className="profile-renewal-body">
-                    <label className="form-field" htmlFor="renewal-file">
-                      <span>Renewed document file<RequiredMark /></span>
-                      <input id="renewal-file" type="file" accept={acceptAttr(UPLOAD_KINDS.SUPPLIER_REQUIREMENT)} onChange={(event) => {
-                        const picked = event.target.files?.[0] || null
-                        if (picked) {
-                          const check = validateFile(picked, UPLOAD_KINDS.SUPPLIER_REQUIREMENT)
-                          if (!check.ok) { setMessage({ type: 'error', text: `${picked.name}: ${check.error}` }); event.target.value = ''; return }
-                        }
-                        setResubmitFiles((current) => ({ ...current, [docType]: picked }))
-                      }} />
-                    </label>
-                    {detailFieldsFor(docType, `renewal-${docType}`, `Details of the renewed ${label}`)}
+                    {message?.type === 'error' && <div className="alert alert-error" role="alert">{message.text}</div>}
+                    <DocumentUploadCard
+                      id={`renewal-${docType}-file`}
+                      title={`Renewed ${label}`}
+                      hint="The new permit or certificate, as issued."
+                      file={resubmitFiles[docType]}
+                      error={renewalFileError}
+                      accept={acceptAttr(UPLOAD_KINDS.SUPPLIER_REQUIREMENT)}
+                      acceptLabel={`${acceptedTypesLabel(UPLOAD_KINDS.SUPPLIER_REQUIREMENT)} · up to 10 MB`}
+                      onSelect={(picked) => {
+                        const check = validateFile(picked, UPLOAD_KINDS.SUPPLIER_REQUIREMENT)
+                        setRenewalFileError(check.ok ? '' : `${picked.name}: ${check.error}`)
+                        setResubmitFiles((current) => ({ ...current, [docType]: check.ok ? picked : null }))
+                      }}
+                      onRemove={() => setResubmitFiles((current) => ({ ...current, [docType]: null }))}
+                    >
+                      {detailFieldsFor(docType, `renewal-${docType}`, `Details of the renewed ${label}`)}
+                    </DocumentUploadCard>
                   </div>
                   <div className="modal-actions">
-                    <button type="button" className="btn btn-secondary" onClick={() => setRenewalDoc(null)} disabled={resubmitting === docType}>Cancel</button>
+                    <button type="button" className="btn btn-secondary" onClick={closeRenewal} disabled={resubmitting === docType}>Cancel</button>
                     <button type="button" className="btn btn-primary" onClick={() => handleRenewal(renewalDoc)} disabled={!resubmitFiles[docType] || resubmitting === docType}>
                       {resubmitting === docType ? 'Uploading...' : 'Upload renewal'}
                     </button>

@@ -247,3 +247,7 @@ main:focus { outline: none; }
   }
   ::view-transition-old(page), ::view-transition-new(page) { animation: none; }
 }
+
+/* Keep the page from shifting sideways when the scrollbar appears or goes
+   (e.g. switching between a long and a short tab). */
+html { scrollbar-gutter: stable; }

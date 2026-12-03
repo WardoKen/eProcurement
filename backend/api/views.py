@@ -55,7 +55,7 @@ from .models import Role, Supplier, User, SupplierDocument, Category, SupplierCa
 from .models import PurchaseRequest, PurchaseRequestItem, PRNumberSequence, PRNumberFormat, PRNotificationSettings, Quotation, Notification, RFQ, RFQItem
 from .models import AuditLog, PRAuditLog, PRPostingLog, SupplierChangeLog
 from .auth import require_auth
-from . import ai_categorizer, audit, bac_emails, document_fields, eligibility, file_store, pr_changes, pr_posting, signature_review, supplier_changes, supplier_documents, supplier_emails, supplier_onboarding, supplier_scoring
+from . import ai_categorizer, audit, bac_emails, document_fields, eligibility, file_store, pr_changes, pr_posting, signature_review, supplier_attention, supplier_changes, supplier_documents, supplier_emails, supplier_onboarding, supplier_scoring
 from .mail import send_with_retry
 from .rfq import procurement_checks
 from .file_validation import UploadKind, FileValidationError, validate_upload
@@ -2719,10 +2719,6 @@ def reset_password(request):
     return JsonResponse({'success': True, 'message': 'Your password has been reset. You can now log in with your new password.'})
 
 
-# Supplier statuses the BAC has to act on; shown first in Suppliers and
-# counted on its tab, along with suppliers with unreviewed profile changes.
-SUPPLIER_ATTENTION_STATUSES = {'Pending Review', 'Pending', 'For Compliance'}
-
 # Who can be matched, see opportunities and receive RFQs: approved and active.
 # (Soft-deleted suppliers are already hidden by the default manager.)
 ELIGIBLE_SUPPLIER = Q(status='Approved', is_active=True)
@@ -2763,14 +2759,27 @@ def supplier_list_create(request):
         source_labels = dict(Supplier.SOURCE_CHOICES)
         now = timezone.now()
         on_date = eligibility.today()
+        # Documents and categories are read once for the whole list (no
+        # per-supplier queries); every field below is computed from them.
+        ids = [s['id'] for s in suppliers]
         documents_by_supplier = {}
-        for document in SupplierDocument.objects.filter(supplier_id__in=[s['id'] for s in suppliers]):
+        for document in SupplierDocument.objects.filter(supplier_id__in=ids):
             documents_by_supplier.setdefault(document.supplier_id, []).append(document)
+        categories_by_supplier = {}
+        for supplier_id, name in (
+            SupplierCategory.objects.filter(supplier_id__in=ids).order_by('supplier_id', 'id')
+            .values_list('supplier_id', 'category__name')
+        ):
+            categories_by_supplier.setdefault(supplier_id, []).append(name)
+        # Same document number used by another (not deleted) supplier.
+        deleted_ids = {s['id'] for s in suppliers if s['is_deleted']}
+        duplicates = supplier_attention.duplicate_index(documents_by_supplier, deleted_ids)
+        names = {s['id']: s['company_name'] for s in suppliers}
         for supplier in suppliers:
+            documents = documents_by_supplier.get(supplier['id'], [])
             # Expired / Expiring soon / No validity date badges, and eligibility.
             state = eligibility.document_state(
-                SimpleNamespace(business_type=supplier['business_type']), on_date,
-                documents_by_supplier.get(supplier['id'], []),
+                SimpleNamespace(business_type=supplier['business_type']), on_date, documents,
             )
             supplier['document_flags'] = state['flags']
             supplier['document_flag_codes'] = state['flag_codes']
@@ -2778,26 +2787,33 @@ def supplier_list_create(request):
             supplier['source_label'] = source_labels.get(supplier['source'], supplier['source'])
             # None for self-registered suppliers; otherwise pending, accepted or expired.
             supplier['invitation'] = supplier_onboarding.invitation_summary(invitations.get(supplier['id']), now)
-            supplier['documents_count'] = SupplierDocument.objects.filter(supplier_id=supplier['id']).count()
-            supplier['categories'] = list(
-                SupplierCategory.objects.filter(supplier_id=supplier['id']).select_related('category').values_list('category__name', flat=True)
-            )
+            supplier['documents_count'] = len(documents)
+            supplier['categories'] = categories_by_supplier.get(supplier['id'], [])
             count, last_at = new_changes.get(supplier['id'], (0, None))
             # Same count as the review's "N new since last BAC decision".
             supplier['new_change_count'] = count
             supplier['last_change_at'] = last_at
             supplier['deactivated_by'] = supplier.pop('deactivated_by__username') or ''
             supplier['deleted_by'] = supplier.pop('deleted_by__username') or ''
-            supplier['needs_attention'] = supplier['is_active'] and not supplier['is_deleted'] and (
-                (supplier['status'] or 'Pending Review') in SUPPLIER_ATTENTION_STATUSES or count > 0
+            # What the BAC has to look at, most urgent first (supplier_attention).
+            attention = supplier_attention.attention_items(
+                supplier, documents, state, count, duplicates, names, on_date,
             )
-        # Suppliers waiting on the BAC first, the most recent activity (their
-        # latest change, else their registration) first; then everyone else,
-        # newest registration first.
+            supplier['attention'] = attention
+            supplier['attention_rank'] = supplier_attention.attention_rank(attention)
+            supplier['needs_attention'] = supplier_attention.needs_attention(attention)
+            # Whether the list's menu can offer Approve / Reject, and why not.
+            supplier['decision'] = supplier_attention.decision_summary(
+                supplier['status'], supplier['business_type'], documents,
+            )
+        # Suppliers needing the BAC first, by their most urgent item, then the
+        # most recent activity (latest change, else registration); then
+        # everyone else, newest registration first.
         waiting = sorted(
             (s for s in suppliers if s['needs_attention']),
             key=lambda s: s['last_change_at'] or s['created_at'], reverse=True,
         )
+        waiting.sort(key=lambda s: s['attention_rank'])
         return JsonResponse(waiting + [s for s in suppliers if not s['needs_attention']], safe=False)
 
     if request.method != 'POST':
@@ -3944,6 +3960,9 @@ def supplier_update_status(request, supplier_id: int):
     document_reviews, review_error = _read_document_reviews(request, supplier, payload)
     if review_error:
         return review_error
+    decision_problem = _registration_decision_problem(supplier, status, payload)
+    if decision_problem:
+        return json_error(decision_problem, 400)
 
     was_approved = supplier.status == 'Approved'
     before_status = supplier.status
@@ -4082,7 +4101,45 @@ def _read_document_reviews(request, supplier, payload):
             names = ', '.join(document_fields.field_label(document.doc_type, key) for key in unmatched)
             return {}, json_error(
                 f'Mark every detail of the {label} as Match before verifying it. Not yet matched: {names}.', 400)
+
+    # Rejecting a document also follows the comparison: at least one declared
+    # detail must be marked "Doesn't match". Documents uploaded before details
+    # were required have nothing to compare, so they can be rejected as is.
+    for document_id, document_status in (payload.get('document_statuses') or {}).items():
+        if str(document_status).strip() != 'Rejected':
+            continue
+        try:
+            document = supplier.documents.get(id=document_id)
+        except (SupplierDocument.DoesNotExist, ValueError):
+            continue
+        if document.verification_status == 'Rejected' or not supplier_documents.checked_fields(document):
+            continue
+        checks = reviews[document.id][1] if document.id in reviews else (document.field_checks or {})
+        if not any((check or {}).get('result') == supplier_documents.CHECK_MISMATCH for check in checks.values()):
+            label = document_fields.document_label(document.doc_type)
+            return {}, json_error(
+                f'Compare the {label} with its details first: mark the detail that does not match '
+                f'the document before rejecting it.', 400)
     return reviews, None
+
+
+def _registration_decision_problem(supplier, status, payload):
+    """Why the BAC cannot approve or reject this registration yet, or ''.
+
+    A registration is decided on its documents: approving needs every required
+    document verified, rejecting needs at least one document rejected (each
+    after the field-by-field comparison). Counted after this request's own
+    document decisions. Saving document decisions on an account that keeps its
+    status is not a new decision and is not checked.
+    """
+    if status not in {'Approved', 'Rejected'} or supplier.status == status:
+        return ''
+    drafts = {str(key): str(value).strip() for key, value in (payload.get('document_statuses') or {}).items()}
+    approve, reject = supplier_attention.registration_blockers(
+        supplier.business_type, list(supplier.documents.all()),
+        status_of=lambda document: drafts.get(str(document.id)) or document.verification_status,
+    )
+    return approve if status == 'Approved' else reject
 
 
 SUPPLIER_HAS_OPEN_RFQS_MESSAGE = (

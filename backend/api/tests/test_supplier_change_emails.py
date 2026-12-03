@@ -19,7 +19,7 @@ from django.test import TestCase, override_settings
 
 from api.models import Category, Role, User
 from api.tests.test_authorization import _login_as
-from api.tests.document_helpers import details_field
+from api.tests.document_helpers import all_match, details_field
 from api.tests.test_category_grouped_matching import make_eligible_supplier
 
 _PDF_BYTES = b'%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n'
@@ -48,11 +48,11 @@ class SupplierChangeEmailTests(TestCase):
             content_type='application/json',
         )
 
-    def _decide(self, status, remarks=''):
+    def _decide(self, status, remarks='', **extra):
         _login_as(self.client, 'admin', user=self.admin)
         return self.client.patch(
             f'/api/suppliers/{self.supplier.id}/status/',
-            data=json.dumps({'status': status, 'remarks': remarks}), content_type='application/json',
+            data=json.dumps({'status': status, 'remarks': remarks, **extra}), content_type='application/json',
         )
 
     def _mail_to(self, address):
@@ -123,7 +123,11 @@ class SupplierChangeEmailTests(TestCase):
         )
         mail.outbox.clear()
 
-        self._decide('Approved')
+        # The resubmitted permit is checked and verified with the approval.
+        permit = self.supplier.documents.filter(doc_type='mayor_permit', superseded_by__isnull=True).latest('uploaded_at')
+        response = self._decide('Approved', document_statuses={str(permit.id): 'Verified'},
+                                document_reviews={str(permit.id): {'field_checks': all_match(permit)}})
+        self.assertEqual(response.status_code, 200, response.content)
 
         [message] = mail.outbox
         self.assertIn('profile changes have been approved', message.subject)

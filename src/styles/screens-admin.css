@@ -1093,3 +1093,216 @@ select.dropdown-control { cursor: pointer; }
 .supplier-history-panel > summary { display: flex; align-items: center; gap: var(--s-2); cursor: pointer; list-style: none; }
 .supplier-history-panel > summary::-webkit-details-marker { display: none; }
 .supplier-history-panel[open] > summary { margin-bottom: var(--s-2); }
+
+/* RFQs and responses: registered suppliers' RFQs | Manual RFQs. */
+.rfq-view-tabs { display: flex; gap: var(--s-4); margin: 0 0 var(--s-4); border-bottom: 1px solid var(--rule); }
+.rfq-view-tab { position: relative; padding: 10px 2px; border: 0; background: none; color: var(--ink-2); font: inherit; font-weight: 600; cursor: pointer; }
+.rfq-view-tab:hover { color: var(--ink); }
+.rfq-view-tab.is-active { color: var(--jade-deep); font-weight: 750; }
+.rfq-view-tab.is-active::after { content: ''; position: absolute; left: 0; right: 0; bottom: -1px; height: 3px; border-radius: 3px 3px 0 0; background: var(--jade); }
+.rfq-view-tab:focus-visible { outline: 2px solid var(--jade); outline-offset: 2px; border-radius: 4px; }
+.manual-rfq-intro { margin: 0 0 var(--s-3); }
+
+/* ── Suppliers list: summary cards, quick tabs, attention column, row menu ── */
+
+.supplier-summary-cards {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: var(--s-2);
+  margin: 0 0 var(--s-4);
+  padding: 0;
+  list-style: none;
+}
+.supplier-summary-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  padding: 10px 14px;
+  border: 1px solid var(--rule);
+  border-left: 4px solid var(--card-accent, var(--rule));
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+.supplier-summary-card:hover { background: var(--jade-wash); }
+.supplier-summary-card[aria-pressed="true"] { background: var(--jade-wash); box-shadow: inset 0 0 0 1.5px var(--jade); }
+.supplier-summary-card.card-pending { --card-accent: var(--marigold); }
+.supplier-summary-card.card-to_verify { --card-accent: var(--marigold); }
+.supplier-summary-card.card-expired { --card-accent: var(--danger); }
+.supplier-summary-card.card-expiring { --card-accent: var(--marigold-ink); }
+.supplier-summary-card.card-profile_change { --card-accent: var(--info); }
+.supplier-summary-card.is-zero { --card-accent: var(--rule); color: var(--ink-3); }
+.supplier-summary-count { font-size: 24px; font-weight: 720; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.supplier-summary-label { color: var(--ink-2); font-size: 12.5px; font-weight: 550; }
+.supplier-summary-card.is-zero .supplier-summary-label { color: var(--ink-3); }
+
+.supplier-list-controls { display: flex; flex-direction: column; gap: var(--s-2); }
+.supplier-quick-tabs { display: flex; flex-wrap: wrap; gap: 2px var(--s-4); border-bottom: 1px solid var(--rule); }
+.supplier-quick-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 2px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  background: none;
+  color: var(--ink-2);
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.supplier-quick-tab[aria-selected="true"] { border-bottom-color: var(--jade); color: var(--ink); }
+.supplier-quick-count {
+  min-width: 22px;
+  padding: 0 6px;
+  border-radius: var(--radius-pill);
+  background: var(--sunk);
+  color: var(--ink-2);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.supplier-quick-tab[aria-selected="true"] .supplier-quick-count { background: var(--jade-wash); color: var(--jade-deep); }
+
+/* Popovers: attention "+N more", the row menu and "More filters". */
+.list-popover {
+  position: absolute;
+  z-index: 30;
+  padding: 6px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  box-shadow: var(--shadow-float);
+}
+
+.more-filters { position: relative; align-self: flex-end; }
+.more-filters-trigger { gap: 6px; }
+.more-filters-badge {
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: var(--radius-pill);
+  background: var(--jade);
+  color: var(--surface);
+  font-size: 11.5px;
+  font-weight: 700;
+  text-align: center;
+}
+.more-filters-panel { right: 0; top: calc(100% + 6px); width: min(420px, 90vw); padding: var(--s-3); }
+.more-filters-fields { display: flex; flex-direction: column; gap: var(--s-3); }
+.more-filters-fields .data-toolbar-field select { width: 100%; }
+.more-filters-actions { display: flex; justify-content: flex-end; gap: var(--s-2); margin-top: var(--s-3); padding-top: var(--s-3); border-top: 1px solid var(--rule); }
+
+/* The columns: Supplier, Status, Needs attention, Source, Actions. */
+.supplier-row,
+.supplier-list-head {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) 128px minmax(0, 2fr) 116px auto;
+  align-items: center;
+  gap: var(--s-2) var(--s-4);
+}
+.supplier-list-head {
+  margin-top: var(--s-2);
+  padding: 6px var(--s-2);
+  color: var(--ink-2);
+  font-size: 12.5px;
+  font-weight: 650;
+}
+.supplier-list-head + .supplier-verification-table { border-top-width: 2px; }
+.supplier-list-head-actions { text-align: right; }
+.supplier-row-main { min-width: 0; }
+.supplier-row-main .supplier-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.supplier-row-main .supplier-subtext { margin: 2px 0 0; overflow: hidden; font-size: 12.5px; text-overflow: ellipsis; white-space: nowrap; }
+.supplier-row-note { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 4px; color: var(--ink-2); font-size: 12.5px; }
+.supplier-row-note .account-state-reason { color: var(--ink-2); }
+.supplier-row-actions { display: flex; align-items: center; justify-content: flex-end; gap: var(--s-2); }
+.supplier-source-tag { padding: 1px 8px; border-radius: var(--radius-pill); background: var(--sunk); color: var(--ink-2); font-size: 12px; font-weight: 550; white-space: nowrap; }
+.supplier-list-empty { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-2); cursor: default; }
+.supplier-list-empty p { margin: 0; color: var(--ink-2); }
+.supplier-list-empty strong { color: var(--ink); }
+
+.attention-cell { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; min-width: 0; }
+.attention-line { display: inline-flex; align-items: baseline; gap: 7px; min-width: 0; color: var(--ink); font-size: 13px; }
+.attention-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--dot, var(--ink-3)); transform: translateY(-1px); }
+.attention-line.level-danger { --dot: var(--danger); }
+.attention-line.level-warning { --dot: var(--marigold); }
+.attention-line.level-info { --dot: var(--info); }
+.attention-line.level-muted { --dot: var(--ink-3); color: var(--ink-2); }
+.attention-line.level-ok { align-items: center; color: var(--ink-3); }
+.attention-more { position: relative; }
+.attention-more-btn { padding: 0; border: 0; background: none; color: var(--jade-deep); font-size: 12.5px; font-weight: 650; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.attention-popover { left: 0; top: calc(100% + 4px); width: max-content; max-width: min(380px, 80vw); padding: var(--s-2) var(--s-3); }
+.attention-popover ul { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
+
+.row-menu { position: relative; }
+.row-menu-trigger {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--ink-2);
+  cursor: pointer;
+}
+.row-menu-trigger:hover, .row-menu-trigger[aria-expanded="true"] { background: var(--jade-wash); color: var(--ink); }
+.row-menu-list { right: 0; top: calc(100% + 4px); display: flex; flex-direction: column; width: 260px; }
+.row-menu-item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: none;
+  color: var(--ink);
+  font-size: 13.5px;
+  text-align: left;
+  cursor: pointer;
+}
+.row-menu-item:hover, .row-menu-item:focus-visible { background: var(--jade-wash); }
+.row-menu-label { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; }
+.row-menu-item.is-danger { color: var(--danger); }
+.row-menu-item.is-danger:hover, .row-menu-item.is-danger:focus-visible { background: var(--danger-wash); }
+.row-menu-item[aria-disabled="true"] { color: var(--ink-3); cursor: not-allowed; }
+.row-menu-item[aria-disabled="true"]:hover { background: none; }
+.row-menu-reason { padding-left: 22px; color: var(--ink-2); font-size: 12px; line-height: 1.35; }
+.row-menu-list.align-left { right: auto; left: 0; }
+.import-export-trigger { gap: 6px; }
+
+/* Narrow screens: cards wrap, the column heads go and each row stacks. */
+@media (max-width: 1100px) {
+  .supplier-summary-cards { grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); }
+}
+@media (max-width: 900px) {
+  .supplier-list-head { display: none; }
+  .supplier-row {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      "main main actions"
+      "status source source"
+      "attention attention attention";
+    align-items: start;
+    gap: 6px var(--s-3);
+  }
+  .supplier-row-main { grid-area: main; }
+  .supplier-row-actions { grid-area: actions; }
+  .supplier-row-status { grid-area: status; }
+  .supplier-row-source { grid-area: source; }
+  .supplier-row-attention { grid-area: attention; }
+  .supplier-row-main .supplier-name, .supplier-row-main .supplier-subtext { white-space: normal; }
+  .supplier-quick-tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; }
+  .supplier-quick-tab { flex: none; }
+}
+@media (max-width: 520px) {
+  .supplier-summary-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .supplier-row-actions .btn-sm { padding-inline: 10px; }
+}
+/* Let the list shrink to the screen; the tabs scroll sideways instead. */
+.supplier-verification-list-card, .supplier-list-controls, .supplier-list-controls > * { min-width: 0; }

@@ -2,7 +2,7 @@
 // nothing. (The payloads themselves are pinned by the per-flow tests.)
 import { describe, expect, it } from 'vitest'
 import { screen, within } from '@testing-library/react'
-import { installApi, renderAt, signIn } from '../harness'
+import { installApi, renderAt, reviewDocument, signIn } from '../harness'
 import { adminUser, numberedPr, prDetails, supplierMatch, supplierProfile, supplierRow, unnumberedPr } from '../fixtures'
 
 const adminRoutes = {
@@ -67,8 +67,9 @@ describe('confirmation steps', () => {
     installApi(adminRoutes)
     const { user } = renderAt('/admin')
     await user.click(screen.getAllByRole('button', { name: /^suppliers/i })[0])
-    await user.click(await screen.findByRole('button', { name: /^view details for acme supplies/i }))
+    await user.click(await screen.findByRole('button', { name: /^review acme supplies/i }))
     const review = await screen.findByRole('dialog', { name: /acme supplies/i })
+    await reviewDocument(user, review, 'BIR Registration', 'Reject')
     await user.click(within(review).getByRole('button', { name: /reject registration/i }))
 
     const dialog = await screen.findByRole('alertdialog', { name: /reject supplier/i })

@@ -36,3 +36,16 @@ when `DEBUG` is off.
 
 Do not create these accounts on the deployed (Render) database: anyone who
 reads this file could sign in.
+
+## Demo suppliers for the Suppliers list
+
+The bulk demo suppliers (email ending in `@demo-vendors.test`, name ending in
+`(Demo)`) get realistic verified documents, and a few of them one attention
+state each, from a separate command that creates no accounts or passwords:
+
+    python manage.py seed_demo_suppliers --dry-run   # list what it would change
+    python manage.py seed_demo_suppliers
+
+It never touches any other supplier, is safe to re-run (no duplicates; dates
+are counted from today) and, unlike `seed_test_accounts`, may be run on the
+deployed database.

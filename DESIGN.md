@@ -166,8 +166,7 @@ recognisably the same product. The scale contrast comes from the width axis:
 
 ### Spacing
 
-4px base: 4, 8, 12, 16, 24, 32, 48, 72. Table rows are 36px (compact) or
-44px (comfortable). Bands are separated by 48 to 72px; items inside a band
+4px base: 4, 8, 12, 16, 24, 32, 48, 72. Table rows are 36px. Bands are separated by 48 to 72px; items inside a band
 by 8 to 16px. That jump is the point.
 
 ### Shape
@@ -176,7 +175,7 @@ by 8 to 16px. That jump is the point.
 |---|---|
 | Panels, bands, tables | 0 |
 | Buttons, inputs, selects | 6px |
-| Index tabs, segmented controls, density toggle | 999px (pill) |
+| Index tabs, segmented controls | 999px (pill) |
 | Dialogs, menus, command palette | 12px, with the only shadow in the system |
 
 ## The line (signature component)
@@ -216,8 +215,6 @@ track drawing for its three RFQ steps.
 - **Status is inline**: dot and label, and on PR rows the mini line.
 - **Row expansion**: PR rows open in place to show the record line, the
   items and the next action, without leaving the list.
-- **Density toggle** (Comfortable / Compact) in every table toolbar,
-  remembered per browser. Compact is the default for the BAC.
 - **Command palette** (Ctrl K or Cmd K, also the top bar search field):
   jump to any page, PR (by number, office or purpose) or supplier (by name
   or email). Arrow keys move, Enter opens, Escape closes. In the Supplier

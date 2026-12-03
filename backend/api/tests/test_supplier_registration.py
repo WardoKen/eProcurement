@@ -352,6 +352,7 @@ class SupplierAdminReviewTests(TestCase):
             email='acme@example.com',
             status='Pending Review',
         )
+        verify_documents(supplier)
         _login_as(self.client, 'admin')
 
         response = self.client.patch(
@@ -450,6 +451,7 @@ class SupplierApprovalEmailTests(TestCase):
         supplier = Supplier.objects.create(
             company_name='Acme Supply', contact_person='Jane Doe', email='sales@acme.example', status='Pending Review',
         )
+        verify_documents(supplier)
         response = self._set_status(supplier, 'Approved')
 
         self.assertEqual(response.status_code, 200)
@@ -483,6 +485,7 @@ class SupplierApprovalEmailTests(TestCase):
 
     def test_a_mail_server_failure_still_approves_the_supplier(self):
         supplier = Supplier.objects.create(company_name='Acme Supply', email='sales@acme.example', status='Pending Review')
+        verify_documents(supplier)
         with patch('api.views.EmailMessage.send', side_effect=OSError('SMTP unreachable')), \
                 self.assertLogs('api.views', level='ERROR'):
             response = self._set_status(supplier, 'Approved')

@@ -2,7 +2,7 @@
 // They only reorder or slice what the API already returned.
 import { describe, expect, it } from 'vitest'
 import { screen, waitFor, within } from '@testing-library/react'
-import { installApi, renderAt, signIn } from '../harness'
+import { installApi, openMoreFilters, renderAt, showSupplierTab, signIn } from '../harness'
 import { adminUser, numberedPr } from '../fixtures'
 
 const manyPrs = Array.from({ length: 12 }, (_, index) => ({
@@ -86,17 +86,19 @@ describe('supplier management list', () => {
     const api = installApi(supplierRoutes)
     const { user } = renderAt('/admin')
     await user.click(screen.getAllByRole('button', { name: /^suppliers/i })[0])
-    await screen.findByText('Bravo Trading')
+    await screen.findByText('Alpha Supplies')
+    await showSupplierTab(user, 'All')
 
     expect(names()).toEqual(['Bravo Trading', 'Alpha Supplies', 'Charlie Corp'])
-    await user.selectOptions(screen.getByLabelText(/^sort by$/i), 'name:descending')
+    const filters = await openMoreFilters(user)
+    await user.selectOptions(within(filters).getByLabelText(/^sort by$/i), 'name:descending')
     expect(names()).toEqual(['Charlie Corp', 'Bravo Trading', 'Alpha Supplies'])
-    await user.selectOptions(screen.getByLabelText(/^sort by$/i), 'name:ascending')
+    await user.selectOptions(within(filters).getByLabelText(/^sort by$/i), 'name:ascending')
     expect(names()).toEqual(['Alpha Supplies', 'Bravo Trading', 'Charlie Corp'])
-    await user.selectOptions(screen.getByLabelText(/^sort by$/i), 'default')
+    await user.selectOptions(within(filters).getByLabelText(/^sort by$/i), 'default')
     expect(names()).toEqual(['Bravo Trading', 'Alpha Supplies', 'Charlie Corp'])
 
-    await user.selectOptions(screen.getByLabelText(/^status$/i), 'Pending Review')
+    await user.selectOptions(within(filters).getByLabelText(/^status$/i), 'Pending Review')
     expect(names()).toEqual(['Alpha Supplies'])
     expect(api.mutations()).toHaveLength(0)
   })

@@ -2,7 +2,7 @@
 // invitations, the public claim page, and the first document uploads.
 import { describe, expect, it } from 'vitest'
 import { screen, waitFor, within } from '@testing-library/react'
-import { acceptConfirmation, fillDocumentDetails, installApi, pdfFile, renderAt, signIn } from '../harness'
+import { acceptConfirmation, fillDocumentDetails, installApi, openMoreFilters, pdfFile, renderAt, showSupplierTab, signIn } from '../harness'
 import { adminUser, documentFieldsResponse, sampleDetails, supplierRow, supplierUser } from '../fixtures'
 
 const categories = [{ id: 1, name: 'Office Supplies' }, { id: 2, name: 'Information Technology' }]
@@ -97,7 +97,8 @@ describe('BAC imports suppliers from CSV', () => {
     const { user } = renderAt('/admin')
     await openSuppliers(user)
 
-    await user.click(screen.getByRole('button', { name: 'Import suppliers' }))
+    await user.click(screen.getByRole('button', { name: /^import \/ export/i }))
+    await user.click(screen.getByRole('menuitem', { name: 'Import suppliers' }))
     const dialog = await screen.findByRole('dialog', { name: 'Import suppliers' })
     expect(within(dialog).getByRole('button', { name: /download csv template/i })).toBeInTheDocument()
     await user.upload(within(dialog).getByLabelText('CSV file'), csvFile())
@@ -123,7 +124,8 @@ describe('BAC imports suppliers from CSV', () => {
     }))
     const { user } = renderAt('/admin')
     await openSuppliers(user)
-    await user.click(screen.getByRole('button', { name: 'Import suppliers' }))
+    await user.click(screen.getByRole('button', { name: /^import \/ export/i }))
+    await user.click(screen.getByRole('menuitem', { name: 'Import suppliers' }))
     const dialog = await screen.findByRole('dialog', { name: 'Import suppliers' })
     await user.upload(within(dialog).getByLabelText('CSV file'), csvFile())
     await user.click(within(dialog).getByRole('button', { name: /check file/i }))
@@ -151,18 +153,23 @@ describe('supplier list source and invitations', () => {
     const { user } = renderAt('/admin')
     await openSuppliers(user)
 
+    await showSupplierTab(user, 'All')
     const card = (name) => screen.getByText(name, { selector: '.supplier-name' }).closest('[role="listitem"]')
-    expect(within(card('Acme Supplies, Inc.')).getByText('Self-registered')).toBeInTheDocument()
+    // Self-registered is the usual case and gets no tag; BAC-added suppliers do.
+    expect(within(card('Acme Supplies, Inc.')).queryByText('Self-registered')).not.toBeInTheDocument()
     expect(within(card('Acme Supplies, Inc.')).queryByText(/invitation/i)).not.toBeInTheDocument()
-    expect(within(card('Cebu Office Depot')).getByText('Imported by BAC')).toBeInTheDocument()
+    expect(within(card('Cebu Office Depot')).getByText('Imported')).toBeInTheDocument()
+    expect(within(card('Mandaue Tech')).getByText('Encoded by BAC')).toBeInTheDocument()
     expect(within(card('Cebu Office Depot')).getByText('Invitation expired')).toBeInTheDocument()
     expect(within(card('Mandaue Tech')).getByText('Invitation accepted')).toBeInTheDocument()
     expect(within(card('Mandaue Tech')).queryByRole('button', { name: /resend invitation/i })).not.toBeInTheDocument()
 
-    await user.selectOptions(screen.getByLabelText('Source'), 'bac_encoded')
+    const filters = await openMoreFilters(user)
+    await user.selectOptions(within(filters).getByLabelText('Source'), 'bac_encoded')
     expect(screen.queryByText('Cebu Office Depot', { selector: '.supplier-name' })).not.toBeInTheDocument()
     expect(screen.getByText('Mandaue Tech', { selector: '.supplier-name' })).toBeInTheDocument()
-    await user.selectOptions(screen.getByLabelText('Source'), 'all')
+    await user.selectOptions(within(filters).getByLabelText('Source'), 'all')
+    await user.keyboard('{Escape}')
 
     await user.click(within(card('Cebu Office Depot')).getByRole('button', { name: /resend invitation to cebu office depot/i }))
     await acceptConfirmation(user, /^resend invitation/i)
