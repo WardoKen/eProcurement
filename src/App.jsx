@@ -79,6 +79,8 @@ import DocumentUploadCard from './components/ui/DocumentUploadCard'
 import ConfirmDialog from './components/ui/ConfirmDialog'
 import useConfirm from './components/ui/useConfirm'
 import SupplierChangeLog from './components/SupplierChangeLog'
+import CategoryProgress from './components/PRProgress'
+import { partialReach, progressTone } from './lib/prProgress'
 import { AttentionCell, MoreFiltersPopover, RowActionsMenu, SupplierSummaryCards, SupplierTabs } from './components/SupplierListParts'
 import {
   SOURCE_TAGS, activeFilterCount, attentionItems, countSupplierViews, inSupplierView, needsAttention,
@@ -2230,12 +2232,13 @@ const ProcurementGroup = ({ group, expanded, onToggle, apiBase, issuedFor, onSel
   )
 }
 
-const SupplierMatchingView = ({ prId, apiBase, onBack }) => {
+const SupplierMatchingView = ({ prId, apiBase, onBack, focusCategory = '' }) => {
   const [data, setData] = React.useState(null)
   const [prDetails, setPrDetails] = React.useState(null)
   const [selectedSupplier, setSelectedSupplier] = React.useState(null)
   const [issuedMap, setIssuedMap] = React.useState({})
-  const [expanded, setExpanded] = React.useState({})
+  // Opened from a PR's "Progress by category" row: that group starts open.
+  const [expanded, setExpanded] = React.useState(() => (focusCategory ? { [focusCategory]: true } : {}))
   const [loading, setLoading] = React.useState(true)
   const [error, setError] = React.useState('')
   const [reloadToken, setReloadToken] = React.useState(0)
@@ -3321,6 +3324,8 @@ const Admin = () => {
   const [accountUser, setAccountUser] = React.useState(() => getStoredUser())
   const [currentTab, setCurrentTab] = React.useState('dashboard')
   const [workflowPrId, setWorkflowPrId] = React.useState(null)
+  // The category group Supplier Matching opens on (from a PR's progress rows).
+  const [matchingFocusCategory, setMatchingFocusCategory] = React.useState('')
   const [prRecords, setPrRecords] = React.useState([])
   const [prLoading, setPrLoading] = React.useState(false)
   const [prError, setPrError] = React.useState('')
@@ -3577,6 +3582,7 @@ const Admin = () => {
 
   const handleContinueMatching = React.useCallback((prId) => {
     setWorkflowPrId(prId)
+    setMatchingFocusCategory('')
     setCurrentTab('supplier-matching')
   }, [])
 
@@ -5851,9 +5857,10 @@ const Admin = () => {
 
         {currentTab === 'supplier-matching' && workflowPrId && (
           <SupplierMatchingView
-            key={workflowPrId}
+            key={`${workflowPrId}-${matchingFocusCategory}`}
             prId={workflowPrId}
             apiBase={apiBaseUrl}
+            focusCategory={matchingFocusCategory}
             onBack={() => setCurrentTab('assign-categories')}
           />
         )}
@@ -6083,7 +6090,9 @@ const Admin = () => {
                             {!isEditing ? (
                               <span className="pl-mini-wrap">
                                 <span className="stage-badges">
-                                  <span className={`status-badge ${statusMeta.className}`}>{statusMeta.label}</span>
+                                  {pr.progress && pr.status !== 'uploaded'
+                                    ? <span className={`status-badge ${progressTone(pr.progress.overall_status)}`}>{pr.progress.overall_label}</span>
+                                    : <span className={`status-badge ${statusMeta.className}`}>{statusMeta.label}</span>}
                                   {pr.is_posted && <span className="status-badge tone-success pr-posted-badge" title={`Posted ${formatPostingRecord(pr)}`}>Posted</span>}
                                 </span>
                                 <PipelineMini position={position} />
@@ -6110,6 +6119,7 @@ const Admin = () => {
                                 className="btn-sm btn-secondary"
                                 onClick={() => {
                                   setWorkflowPrId(pr.id)
+                                  setMatchingFocusCategory('')
                                   setCurrentTab(pr.category?.trim() ? 'supplier-matching' : 'assign-categories')
                                 }}
                               >
@@ -6157,6 +6167,15 @@ const Admin = () => {
                                     <div><dt>Public posting</dt><dd>{formatPostingRecord(pr)}</dd></div>
                                     <div><dt>RFQs</dt><dd>{pr.rfq_sent_count ? `${pr.rfq_sent_count} sent, ${pr.rfq_response_count || 0} with a quotation` : 'None sent yet'}</dd></div>
                                   </dl>
+                                  <CategoryProgress
+                                    progress={pr.progress}
+                                    headingLevel={4}
+                                    onOpenMatching={(group) => {
+                                      setWorkflowPrId(pr.id)
+                                      setMatchingFocusCategory(group.category)
+                                      setCurrentTab('supplier-matching')
+                                    }}
+                                  />
                                   <div className="row-detail-actions">
                                     <button type="button" className="btn-sm btn-primary" onClick={() => handleEditPr(pr)}>Open record</button>
                                     <button type="button" className="btn-sm btn-secondary" onClick={() => handleViewPr(pr)}>Quick view</button>
@@ -7467,15 +7486,22 @@ const buyerStageFor = (record) => {
   return 'submitted'
 }
 
+// A reached step shows its recorded date, or a muted "Date not recorded";
+// steps not reached yet show none. Dates are never made up.
+const TimelineDate = ({ at }) => (at
+  ? <span className="buyer-timeline-time">{buyerLongDate(at)}</span>
+  : <span className="buyer-timeline-time is-missing">Date not recorded</span>)
+
 const BuyerPRTimeline = ({ record }) => {
   const stage = buyerStageFor(record)
-  const timestamps = record.stage_timestamps || {}
+  const progress = record.progress
+  const timestamps = progress?.step_dates || record.stage_timestamps || {}
 
   if (stage === 'rejected') {
     const nodes = [
       { label: 'Submitted', state: 'done', at: timestamps.submitted },
-      { label: 'Under BAC Review', state: 'done' },
-      { label: 'Rejected', state: 'rejected' },
+      { label: 'Under BAC Review', state: 'done', at: timestamps.under_review },
+      { label: 'Rejected', state: 'rejected', at: timestamps.rejected },
     ]
     return (
       <ol className="buyer-timeline" aria-label="Purchase Request progress">
@@ -7484,7 +7510,7 @@ const BuyerPRTimeline = ({ record }) => {
             <span className="buyer-timeline-marker" aria-hidden="true">{node.state === 'rejected' ? <X size={12} /> : <Check size={12} />}</span>
             <div className="buyer-timeline-body">
               <span className="buyer-timeline-label">{node.label}</span>
-              {node.at && <span className="buyer-timeline-time">{buyerLongDate(node.at)}</span>}
+              <TimelineDate at={node.at} />
             </div>
           </li>
         ))}
@@ -7498,6 +7524,8 @@ const BuyerPRTimeline = ({ record }) => {
       {BUYER_PR_STAGES.map((item, index) => {
         const state = index < currentIndex ? 'done' : index === currentIndex ? 'current' : 'upcoming'
         const at = timestamps[item.key]
+        // Reached by some category groups but not all (multi-category PRs).
+        const partial = state === 'upcoming' ? partialReach(progress, item.key) : ''
         return (
           <li key={item.key} className={`buyer-timeline-node is-${state}`}>
             <span className="buyer-timeline-marker" aria-hidden="true">
@@ -7505,9 +7533,8 @@ const BuyerPRTimeline = ({ record }) => {
             </span>
             <div className="buyer-timeline-body">
               <span className="buyer-timeline-label">{item.label}</span>
-              {at && (state === 'done' || state === 'current') && (
-                <span className="buyer-timeline-time">{buyerLongDate(at)}</span>
-              )}
+              {partial && <span className="buyer-timeline-partial">{partial}</span>}
+              {(state === 'done' || state === 'current') && <TimelineDate at={at} />}
             </div>
           </li>
         )
@@ -7527,7 +7554,8 @@ const BuyerPRStatusCard = ({ record, defaultOpen = false }) => {
   const prChanges = usePrChanges(import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000', record.id, { enabled: showDetails })
   const bodyId = React.useId()
   const stage = buyerStageFor(record)
-  const statusLabel = record.display_status || BUYER_STAGE_LABELS[stage] || 'Submitted'
+  // With several categories the label says how far some got ("· RFQ sent for 1 of 2 categories").
+  const statusLabel = record.progress?.overall_label || record.display_status || BUYER_STAGE_LABELS[stage] || 'Submitted'
   const submittedOn = buyerLongDate(record.created_at)
 
   return (
@@ -7586,6 +7614,7 @@ const BuyerPRStatusCard = ({ record, defaultOpen = false }) => {
       </div>
 
       <BuyerPRTimeline record={record} />
+      {stage !== 'rejected' && <CategoryProgress progress={record.progress} />}
 
       <div className="form-actions">
         <button type="button" className="btn-sm btn-secondary" onClick={() => setShowDetails((open) => !open)} aria-expanded={showDetails}>
@@ -7596,7 +7625,6 @@ const BuyerPRStatusCard = ({ record, defaultOpen = false }) => {
       {showDetails && (
         <div className="buyer-status-details">
           <div className="buyer-status-facts" style={{ border: 'none', padding: 0, margin: 0 }}>
-            <div><dt>Requesting Office</dt><dd>{record.office_section || '—'}</dd></div>
             <div><dt>Requested By</dt><dd>{record.requested_by || '—'}</dd></div>
             <div><dt>Category</dt><dd>{record.category || 'Not yet assigned'}</dd></div>
             <div><dt>Line Items</dt><dd>{record.items_count ?? 0}</dd></div>

@@ -55,7 +55,7 @@ from .models import Role, Supplier, User, SupplierDocument, Category, SupplierCa
 from .models import PurchaseRequest, PurchaseRequestItem, PRNumberSequence, PRNumberFormat, PRNotificationSettings, Quotation, Notification, RFQ, RFQItem
 from .models import AuditLog, PRAuditLog, PRPostingLog, SupplierChangeLog
 from .auth import require_auth
-from . import ai_categorizer, audit, bac_emails, document_fields, eligibility, file_store, pr_changes, pr_posting, signature_review, supplier_attention, supplier_changes, supplier_documents, supplier_emails, supplier_onboarding, supplier_scoring
+from . import ai_categorizer, audit, bac_emails, document_fields, eligibility, file_store, pr_changes, pr_posting, signature_review, pr_progress, supplier_attention, supplier_changes, supplier_documents, supplier_emails, supplier_onboarding, supplier_scoring
 from .mail import send_with_retry
 from .rfq import procurement_checks
 from .file_validation import UploadKind, FileValidationError, validate_upload
@@ -1251,21 +1251,7 @@ def get_roles(request):
 # ── End-user (buyer) facing PR progress ─────────────────────────────────────
 # The buyer sees a high-level procurement status derived from the PR status and
 # the RFQ lifecycle only - never supplier identities, matching scores, or
-# quotations. The backend stays the source of truth for the stage.
-BUYER_PR_STAGES = [
-    'submitted', 'under_review', 'supplier_matching', 'rfq_sent',
-    'supplier_response', 'completed',
-]
-
-BUYER_PR_STAGE_LABELS = {
-    'submitted': 'Submitted',
-    'under_review': 'Under BAC Review',
-    'supplier_matching': 'Supplier Matching',
-    'rfq_sent': 'RFQ Sent',
-    'supplier_response': 'Supplier Response',
-    'completed': 'Completed',
-    'rejected': 'Rejected',
-}
+# quotations. api/pr_progress.py computes the stage, per category group too.
 
 BUYER_PR_STAGE_DESCRIPTIONS = {
     'submitted': 'Your Purchase Request has been submitted and is queued for BAC review.',
@@ -1276,23 +1262,6 @@ BUYER_PR_STAGE_DESCRIPTIONS = {
     'completed': 'Your Purchase Request has completed the current procurement workflow.',
     'rejected': 'Your Purchase Request was not approved by the BAC Secretariat.',
 }
-
-
-def _buyer_pr_stage(pr_status, rfq_sent_count, rfq_response_count):
-    """Collapse the internal PR + RFQ state into one buyer-facing stage key."""
-    if pr_status == PurchaseRequest.STATUS_REJECTED:
-        return 'rejected'
-    if pr_status == PurchaseRequest.STATUS_APPROVED:
-        return 'completed'
-    if rfq_response_count:
-        return 'supplier_response'
-    if rfq_sent_count:
-        return 'rfq_sent'
-    if pr_status == PurchaseRequest.STATUS_MATCHED:
-        return 'supplier_matching'
-    if pr_status == PurchaseRequest.STATUS_IN_REVIEW:
-        return 'under_review'
-    return 'submitted'
 
 
 @require_GET
@@ -1357,30 +1326,10 @@ def pr_list(request):
     for record in records:
         record['deleted_by'] = record.pop('deleted_by__username') or ''
 
-    # RFQ rollup per PR in a single grouped query (no N+1). Only non-draft RFQs
-    # count as "sent"; a non-empty submitted_pdf counts as a supplier response.
-    rfq_rollup = {
-        row['purchase_request']: row
-        for row in (
-            RFQ.objects
-            .filter(purchase_request_id__in=[r['id'] for r in records])
-            .exclude(status=RFQ.STATUS_DRAFT)
-            .values('purchase_request')
-            .annotate(
-                sent=Count('id'),
-                responded=Count('id', filter=Q(submitted_pdf__gt='')),
-                first_sent_at=Min('sent_at'),
-                first_response_at=Min('submitted_at'),
-            )
-        )
-    }
-
-    # First time each PR was posted (including the legacy automatic stamps
-    # kept in the posting history), for the Supplier Matching timestamp.
-    first_posted = dict(
-        PRPostingLog.objects
-        .filter(pr_id__in=[r['id'] for r in records], action=PRPostingLog.ACTION_POSTED)
-        .values('pr').annotate(first=Min('changed_at')).values_list('pr', 'first')
+    # Progress per category group for every PR, in a fixed number of queries.
+    progress_by_pr = pr_progress.compute_many(
+        SimpleNamespace(id=r['id'], pr_no=r['pr_no'], status=r['status'], created_at=r['created_at'])
+        for r in records
     )
 
     for record in records:
@@ -1400,25 +1349,17 @@ def pr_list(request):
             request.build_absolute_uri(f'/uploads/{source_filename}') if source_filename else ''
         )
 
-        rollup = rfq_rollup.get(record['id'], {})
-        sent = rollup.get('sent') or 0
-        responded = rollup.get('responded') or 0
-        stage = _buyer_pr_stage(record['status'], sent, responded)
-
-        record['rfq_sent_count'] = sent
-        record['rfq_response_count'] = responded
+        progress = progress_by_pr[record['id']]
+        stage = progress['overall_status']
+        record['progress'] = progress
+        # Non-draft RFQs; a response is an uploaded completed RFQ or a portal quotation.
+        record['rfq_sent_count'] = sum(group['rfqs_sent'] for group in progress['groups'])
+        record['rfq_response_count'] = sum(group['responses_received'] for group in progress['groups'])
         record['display_stage'] = stage
-        record['display_status'] = BUYER_PR_STAGE_LABELS[stage]
+        record['display_status'] = pr_progress.LABELS[stage]
         record['status_description'] = BUYER_PR_STAGE_DESCRIPTIONS[stage]
-        # Real timestamps only - stages without a dedicated timestamp field
-        # (review, completed) are left out rather than invented. Supplier
-        # matching uses the PR's first posting (null if never posted).
-        record['stage_timestamps'] = {
-            'submitted': record['created_at'],
-            'supplier_matching': first_posted.get(record['id']),
-            'rfq_sent': rollup.get('first_sent_at'),
-            'supplier_response': rollup.get('first_response_at'),
-        }
+        # Recorded dates only (PR, audit trail, RFQs); None where none was recorded.
+        record['stage_timestamps'] = progress['step_dates']
 
     return JsonResponse(records, safe=False)
 
@@ -4893,7 +4834,7 @@ def purchase_request_details(request, pr_id):
     must never see another supplier's bid. Only an admin (BAC Secretariat)
     sees every quotation; a supplier sees only their own, and a buyer sees
     none (buyers never see supplier identities or quotations, matching the
-    rest of the buyer-facing API - see ``_buyer_pr_stage``).
+    rest of the buyer-facing API - see api/pr_progress.py).
     """
     try:
         pr = PurchaseRequest.objects.get(id=pr_id)
@@ -4968,6 +4909,8 @@ def purchase_request_details(request, pr_id):
         'created_at': pr.created_at.isoformat(),
         'items': items,
         'quotations': quotations,
+        # Per category group; never names suppliers. Not shown to suppliers.
+        'progress': pr_progress.compute_one(pr) if request.auth_role in ('admin', 'buyer') else None,
     })
 
 
@@ -5031,12 +4974,8 @@ def pr_items_assign_categories(request, pr_id):
             .distinct()
         )
         pr.category = ', '.join(assigned_categories) or None
-        all_items_categorized = (
-            pr.line_items.exists()
-            and not pr.line_items.filter(category__isnull=True).exists()
-            and not pr.line_items.filter(category='').exists()
-        )
-        pr.status = PurchaseRequest.STATUS_MATCHED if all_items_categorized else PurchaseRequest.STATUS_IN_REVIEW
+        # The one rule for matched / in_review (api/pr_progress.py).
+        pr.status = pr_progress.stored_status_for_items(pr.line_items.all())
         pr.save(update_fields=['category', 'status', *pr_posting.unpost_if_ineligible(pr, request)])
         changes = {
             f'item {item_id} category': {'before': before_categories.get(item_id), 'after': category}

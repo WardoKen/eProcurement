@@ -261,3 +261,35 @@
   .buyer-timeline-node::before { top: auto; bottom: calc(100% - var(--dot) / 2); left: calc(var(--dot) / 2 - var(--track) / 2); right: auto; width: var(--track); height: calc(100% + var(--s-3)); }
   .enduser-dashboard .dash-table .cell-purpose { max-width: none; white-space: normal; }
 }
+
+/* A reached step with no recorded date, and a step only some categories reached. */
+.buyer-timeline-time.is-missing { color: var(--ink-3); font-style: italic; }
+.buyer-timeline-partial { color: var(--info); font-size: 12px; font-weight: 600; }
+
+/* Progress by category (End User Live Status and the BAC's PR row). */
+.pr-category-progress { margin: var(--s-4) 0 0; }
+.pr-category-progress-title { margin: 0 0 var(--s-2); font-size: 14px; font-weight: 700; }
+.pr-category-progress ul { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--rule); }
+.pr-group-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1.2fr) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--s-2) var(--s-4);
+  padding: 8px 0;
+  border-bottom: 1px solid var(--rule);
+  font-size: 13px;
+}
+.pr-group-name { display: flex; flex-direction: column; min-width: 0; }
+.pr-group-name strong { overflow-wrap: anywhere; }
+.pr-group-name .supplier-subtext { margin: 0; font-size: 12px; }
+.pr-group-status { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.pr-group-steps { display: inline-flex; gap: 3px; }
+.pr-group-step { width: 16px; height: 4px; border-radius: 2px; background: var(--rule); }
+.pr-group-step.is-done { background: var(--jade); }
+.pr-group-step.is-current { background: var(--marigold); }
+.pr-group-counts { display: flex; flex-direction: column; color: var(--ink-2); font-size: 12.5px; }
+.pr-group-link { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+@media (max-width: 640px) {
+  .pr-group-row { grid-template-columns: minmax(0, 1fr) auto; }
+  .pr-group-counts { flex-direction: row; gap: var(--s-3); }
+}
