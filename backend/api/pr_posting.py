@@ -17,7 +17,8 @@ Rules:
 from django.db import transaction
 from django.utils import timezone
 
-from .models import PRPostingLog, PurchaseRequest
+from . import audit
+from .models import AuditLog, PRPostingLog, PurchaseRequest
 
 POSTABLE_STATUSES = {PurchaseRequest.STATUS_MATCHED, PurchaseRequest.STATUS_APPROVED}
 MIN_REASON_LENGTH = 10
@@ -42,10 +43,18 @@ def _actor(request):
 
 def _log(pr, request, action, reason='', automatic=False):
     user, username = _actor(request)
-    return PRPostingLog.objects.create(
+    entry = PRPostingLog.objects.create(
         pr=pr, action=action, reason=reason, automatic=automatic,
         changed_by=user, changed_by_username=username,
     )
+    audit.record(
+        request,
+        AuditLog.ACTION_POSTED if action == PRPostingLog.ACTION_POSTED else AuditLog.ACTION_UNPOSTED,
+        pr, reason=reason,
+        changes={'is_posted': {'before': action != PRPostingLog.ACTION_POSTED, 'after': action == PRPostingLog.ACTION_POSTED},
+                 **({'automatic': True} if automatic else {})},
+    )
+    return entry
 
 
 def has_categorized_item(pr) -> bool:

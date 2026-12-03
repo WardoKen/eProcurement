@@ -2,8 +2,8 @@
 // submission, and the supplier dashboard.
 import { describe, expect, it } from 'vitest'
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
-import { installApi, pdfFile, renderAt, signIn } from '../harness'
-import { prDetails, supplierRfq, supplierUser } from '../fixtures'
+import { fillDocumentDetails, installApi, pdfFile, renderAt, signIn } from '../harness'
+import { documentFieldsResponse, prDetails, sampleDetails, supplierRfq, supplierUser } from '../fixtures'
 
 const portalRoutes = (overrides = {}) => ({
   'GET /api/suppliers/7/profile/': { json: { id: 7, company_name: 'Acme Supplies, Inc.', email: 'sales@acme.ph', status: 'Approved', documents: [] } },
@@ -276,6 +276,7 @@ describe('supplier registration wizard', () => {
   it('submits the full registration as multipart form data', async () => {
     const api = installApi({
       'GET /api/categories/': { json: [{ id: 1, name: 'IT Equipment' }, { id: 2, name: 'Janitorial Services' }] },
+      'GET /api/document-fields/': { json: documentFieldsResponse },
       'POST /api/suppliers/register': { status: 201, json: { message: 'Registration submitted.' } },
     })
     const { user } = renderAt('/supplier/register')
@@ -309,6 +310,11 @@ describe('supplier registration wizard', () => {
       await user.upload(inputs[index], pdfFile(name))
     }
     await user.upload(screen.getByLabelText('Other Eligibility Requirements'), [pdfFile('audited-fs.pdf'), pdfFile('omnibus.pdf')])
+    for (const key of ['mayor_permit', 'business_permit', 'philgeps_registration', 'bir_registration', 'tax_clearance', 'dti_registration']) {
+      fillDocumentDetails(`reg-${key}`, sampleDetails[key])
+    }
+    fillDocumentDetails('reg-other_eligibility-0', { document_title: 'Audited financial statement', valid_until: '2099-06-30' })
+    fillDocumentDetails('reg-other_eligibility-1', { document_title: 'Omnibus sworn statement' })
     await user.click(screen.getByRole('button', { name: /^continue$/i }))
     await user.click(await screen.findByRole('button', { name: /submit registration/i }))
 

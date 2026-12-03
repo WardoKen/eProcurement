@@ -15,8 +15,8 @@
 .enduser-dashboard .dash-table .cell-purpose { max-width: 40ch; overflow: hidden; color: var(--ink-2); text-overflow: ellipsis; white-space: nowrap; }
 
 /* ── Submit a Purchase Request (DragDropUpload) ─────────────────────────
-   One generous drop target, then the document beside the extracted record,
-   the same two-pane review the BAC uses. */
+   One generous drop target, then (for the End User) just the checks and
+   Submit. The two-pane document/record review is the BAC's. */
 
 /* The page header already explains the upload, so the workspace's own
    intro heading is hidden here (it still shows in other contexts). */
@@ -108,6 +108,9 @@
    button gets the most room so it reads as the step after the declaration. */
 .requested-items-block > :is(.submission-check-panel, .submission-declaration) { margin-top: var(--s-4); }
 .requested-items-block > .save-row { margin-top: var(--s-6); margin-bottom: var(--s-4); }
+/* End User: after the upload, only the checks, the declaration and Submit. */
+.pr-submit-panel { display: grid; gap: var(--s-4); padding-top: var(--s-5); border-top: 2px solid var(--ink); }
+.pr-submit-panel > .save-row { margin-top: var(--s-2); margin-bottom: var(--s-4); }
 .submission-declaration-points { display: grid; gap: 6px; margin: var(--s-2) 0 0; padding-left: var(--s-5); }
 /* Icon and label sit on one row; the icon is nudged to the first line's
    centre so it stays put when a label wraps. */
@@ -121,6 +124,8 @@
 .submission-check-note > svg { flex: none; color: var(--marigold-ink); }
 .submission-declaration-ack { display: flex; align-items: flex-start; gap: var(--s-2); margin-top: var(--s-3); font-weight: 600; }
 .sig-confirm { display: flex; align-items: flex-start; gap: var(--s-2); margin-top: 4px; font-size: 13px; }
+/* Centre the box on the first line of text, so it stays aligned when the text wraps. */
+:is(.submission-declaration-ack, .sig-confirm) > input[type="checkbox"] { flex: none; margin-top: calc((1lh - 16px) / 2); }
 .signature-validation-summary { margin-top: var(--s-3); display: grid; gap: 4px; font-size: 13px; }
 .sig-missing { color: var(--danger); }
 .sig-uncertain { color: var(--marigold-ink); }
@@ -181,6 +186,8 @@
 .buyer-status-record.is-open .buyer-status-chevron { transform: rotate(180deg); }
 
 .buyer-status-record-body { display: grid; gap: var(--s-5); padding: var(--s-2) var(--s-4) var(--s-5) var(--s-5); animation: rise-in var(--t) var(--ease-out); }
+/* display: grid above would otherwise override the hidden attribute and keep a collapsed record open. */
+.buyer-status-record-body[hidden] { display: none; }
 
 .buyer-status-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: var(--s-3) var(--s-5); margin: 0; }
 .buyer-status-facts > div { display: grid; gap: 2px; }

@@ -202,6 +202,92 @@ describe('assign categories', () => {
     expect(api.mutations()).toHaveLength(0)
   })
 
+  const aiRoutes = {
+    ...routes,
+    'GET /api/pr/list/': { json: [{ ...numberedPr, category: '' }] },
+    'GET /api/categories/': { json: [{ id: 3, name: 'IT Equipment' }, { id: 4, name: 'Janitorial Services' }] },
+    'GET /api/pr/43/items/': { json: [
+      { id: 100, item_description: 'Laptop', quantity: 2, unit_cost: 1000, category: '' },
+      { id: 101, item_description: 'Mop', quantity: 5, unit_cost: 50, category: 'Janitorial Services' },
+    ] },
+  }
+
+  async function openAssignCategories(user) {
+    await user.click(screen.getAllByRole('button', { name: /^purchase requests/i })[0])
+    await user.click(await screen.findByRole('button', { name: /select categories/i }))
+    await screen.findByRole('combobox', { name: 'Category for item 1' })
+  }
+
+  it('shows an AI-suggested category beside each dropdown without applying it', async () => {
+    signIn(adminUser)
+    const api = installApi({
+      ...aiRoutes,
+      'GET /api/pr/43/ai-categories/': { json: { available: true, suggestions: {
+        100: { category: 'IT Equipment', confidence: 'high', reason: 'A laptop is computer hardware.' },
+        101: { category: 'IT Equipment', confidence: 'low', reason: 'Guess.' },
+      } } },
+      'POST /api/pr/43/items/categories/': { json: { ok: true } },
+    })
+    const { user } = renderAt('/admin')
+    await openAssignCategories(user)
+
+    // Loaded automatically, with no button to press.
+    expect(api.find('GET', '/api/pr/43/ai-categories/')).toHaveLength(1)
+    const useLaptop = await screen.findByRole('button', { name: 'Use suggested category IT Equipment for item 1' })
+    expect(useLaptop).toHaveTextContent(/IT Equipment/)
+    expect(useLaptop).toHaveTextContent(/high/)
+    expect(screen.getByText('A laptop is computer hardware.')).toBeInTheDocument()
+    // A suggestion is only shown: nothing is filled in or overwritten.
+    expect(screen.getByRole('combobox', { name: 'Category for item 1' })).toHaveValue('')
+    expect(screen.getByRole('combobox', { name: 'Category for item 2' })).toHaveValue('Janitorial Services')
+    expect(screen.getByRole('button', { name: 'Use suggested category IT Equipment for item 2' })).toBeEnabled()
+
+    // The BAC clicks the suggestion to use it.
+    await user.click(useLaptop)
+    expect(screen.getByRole('combobox', { name: 'Category for item 1' })).toHaveValue('IT Equipment')
+    expect(screen.getByRole('button', { name: 'Item 1 uses the suggested category IT Equipment' })).toBeDisabled()
+
+    await user.click(screen.getByRole('button', { name: /save categories and continue/i }))
+    await waitFor(() => expect(api.find('POST', '/api/pr/43/items/categories/')).toHaveLength(1))
+    expect(api.find('POST', '/api/pr/43/items/categories/')[0].body).toEqual({
+      assignments: [
+        { item_id: 100, category: 'IT Equipment' },
+        { item_id: 101, category: 'Janitorial Services' },
+      ],
+    })
+  })
+
+  it('falls back to manual assignment when AI suggestions are unavailable', async () => {
+    signIn(adminUser)
+    const api = installApi({
+      ...aiRoutes,
+      'GET /api/pr/43/ai-categories/': { json: { available: false, message: 'not configured', suggestions: {} } },
+      'POST /api/pr/43/items/categories/': { json: { ok: true } },
+    })
+    const { user } = renderAt('/admin')
+    await openAssignCategories(user)
+
+    expect(await screen.findByText('AI suggestions are unavailable right now. Please assign categories manually.')).toBeInTheDocument()
+    expect(screen.queryByRole('columnheader', { name: 'AI Suggestion' })).not.toBeInTheDocument()
+
+    // Manual assignment still works.
+    const first = screen.getByRole('combobox', { name: 'Category for item 1' })
+    await user.click(first)
+    await user.type(first, 'IT')
+    await user.keyboard('{Enter}')
+    await user.click(screen.getByRole('button', { name: /save categories and continue/i }))
+    await waitFor(() => expect(api.find('POST', '/api/pr/43/items/categories/')).toHaveLength(1))
+  })
+
+  it('a failed AI request shows the same fallback message', async () => {
+    signIn(adminUser)
+    installApi({ ...aiRoutes, 'GET /api/pr/43/ai-categories/': { status: 500, json: {} } })
+    const { user } = renderAt('/admin')
+    await openAssignCategories(user)
+
+    expect(await screen.findByText('AI suggestions are unavailable right now. Please assign categories manually.')).toBeInTheDocument()
+  })
+
   it('possible contract splitting asks for a justification before the RFQ is issued', async () => {
     const splitting = {
       mode: 'Small Value Procurement', office_section: 'ICT Office', category: 'IT Equipment', year: 2026,

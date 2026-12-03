@@ -7,6 +7,8 @@ import secrets
 import sys
 import time
 import zoneinfo
+from functools import wraps
+from types import SimpleNamespace
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -51,9 +53,9 @@ except ImportError:  # pragma: no cover
 
 from .models import Role, Supplier, User, SupplierDocument, Category, SupplierCategory, PasswordResetToken
 from .models import PurchaseRequest, PurchaseRequestItem, PRNumberSequence, PRNumberFormat, PRNotificationSettings, Quotation, Notification, RFQ, RFQItem
-from .models import PRAuditLog, PRPostingLog, SupplierChangeLog
+from .models import AuditLog, PRAuditLog, PRPostingLog, SupplierChangeLog
 from .auth import require_auth
-from . import bac_emails, file_store, pr_changes, pr_posting, signature_review, supplier_changes, supplier_emails, supplier_scoring
+from . import ai_categorizer, audit, bac_emails, document_fields, eligibility, file_store, pr_changes, pr_posting, signature_review, supplier_changes, supplier_documents, supplier_emails, supplier_onboarding, supplier_scoring
 from .mail import send_with_retry
 from .rfq import procurement_checks
 from .file_validation import UploadKind, FileValidationError, validate_upload
@@ -547,7 +549,8 @@ def _row_matches_current_period(config, match, today, created_at):
 def _highest_existing_sequence(config, today):
     regex = _pr_number_structural_regex(config)
     highest = 0
-    rows = PurchaseRequest.objects.exclude(pr_no__isnull=True).exclude(pr_no='').values_list('pr_no', 'created_at')
+    # Deleted PRs included: their numbers stay taken.
+    rows = PurchaseRequest.all_objects.exclude(pr_no__isnull=True).exclude(pr_no='').values_list('pr_no', 'created_at')
     for pr_no, created_at in rows:
         match = regex.fullmatch(pr_no or '')
         if not match:
@@ -627,6 +630,28 @@ def _serialize_pr_number_format(config, today=None):
     }
 
 
+def _logs_export(label):
+    """Record a successful export, with the filters it used, as "exported"."""
+    def decorator(view_func):
+        @wraps(view_func)
+        def wrapped(request, *args, **kwargs):
+            response = view_func(request, *args, **kwargs)
+            if response.status_code == 200:
+                audit.record(request, AuditLog.ACTION_EXPORTED, entity_type=audit.ENTITY_REPORT,
+                             entity_label=label, changes={'filters': request.GET.dict()})
+            return response
+        return wrapped
+    return decorator
+
+
+def _audit_settings(request, label, before, after):
+    """One audit entry for a settings save that changed something."""
+    changes = audit.diff(before, after)
+    if changes:
+        audit.record(request, AuditLog.ACTION_UPDATED, entity_type=audit.ENTITY_SETTINGS,
+                     entity_label=label, changes=changes)
+
+
 @csrf_exempt
 @require_http_methods(["GET", "PATCH"])
 @require_auth(role='admin')
@@ -672,12 +697,16 @@ def admin_pr_number_format(request):
     if len(separator) > PR_NUMBER_MAX_SEPARATOR_LENGTH:
         return json_error(f'separator must be at most {PR_NUMBER_MAX_SEPARATOR_LENGTH} characters', 400)
 
+    fields = ('prefix', 'date_granularity', 'separator', 'sequence_digits', 'reset_period')
+    before = {field: getattr(config, field) for field in fields}
     config.prefix = prefix
     config.date_granularity = date_granularity
     config.separator = separator
     config.sequence_digits = sequence_digits
     config.reset_period = reset_period
-    config.save()
+    with transaction.atomic():
+        config.save()
+        _audit_settings(request, 'PR number format', before, {field: getattr(config, field) for field in fields})
 
     return JsonResponse(_serialize_pr_number_format(config))
 
@@ -733,7 +762,7 @@ def upload_file(request):
             except ValueError:
                 pass
     if not is_purchase_request_document(document, parsed):
-        file_store.remove(file_path)
+        # The rejected file is kept: uploaded files are never erased.
         return json_error('This file does not appear to be a Purchase Request. Upload a PR document.', 422)
 
     auto_filled = auto_fill_service.populate(parsed)
@@ -928,7 +957,8 @@ def create_pr(request):
     elif numbering_mode == 'custom':
         if not custom_pr_number:
             return json_error(f'Custom PR number must use {_pr_number_pattern_description(pr_number_config)} format', 400)
-        if PurchaseRequest.objects.filter(pr_no=custom_pr_number).exists():
+        # Deleted PRs keep their number, so it is never reused.
+        if PurchaseRequest.all_objects.filter(pr_no=custom_pr_number).exists():
             return json_error('PR number is already assigned', 409)
     elif numbering_mode != 'automatic':
         return json_error('Invalid PR numbering mode', 400)
@@ -996,6 +1026,15 @@ def create_pr(request):
                 file_store.pull(source_path)
                 pr.original_file_hash = pr_changes.file_sha256(source_path)
             pr.save(update_fields=['original_extract_json', 'original_file_hash'])
+            audit.record(request, AuditLog.ACTION_CREATED, pr, changes={
+                'source_file': pr.source_filename,
+                'entity_name': pr.entity_name,
+                'office_section': pr.office_section,
+                'pr_no': pr.pr_no,
+                'items': len(items),
+                'grand_total': pr.grand_total,
+                'declaration_acknowledged': pr.declaration_acknowledged,
+            })
     except IntegrityError:
         return json_error('PR number is already assigned', 409)
     except Exception as exc:
@@ -1270,9 +1309,12 @@ def pr_list(request):
     if request.auth_role == 'buyer':
         # An End User only ever sees their own PRs, whatever they ask for.
         submitted_by = getattr(request.auth_user, 'username', '') or ''
+    # "Show deleted" (BAC only) adds soft-deleted PRs, marked as such.
+    show_deleted = request.auth_role == 'admin' and request.GET.get('show_deleted') in ('1', 'true')
+    manager = PurchaseRequest.all_objects if show_deleted else PurchaseRequest.objects
     qs = (
-        PurchaseRequest.objects.order_by('-created_at')
-        .annotate(items_count=Count('line_items'))
+        manager.order_by('-created_at')
+        .annotate(items_count=Count('line_items', filter=Q(line_items__is_deleted=False)))
         .annotate(has_quotation=Exists(Quotation.objects.filter(purchase_request_id=OuterRef('pk'))))
         .annotate(assigned_category_exists=Exists(
             PurchaseRequestItem.objects
@@ -1306,8 +1348,14 @@ def pr_list(request):
             'assigned_category_exists',
             'source_filename',
             'signature_check',
+            'is_deleted',
+            'deleted_at',
+            'deleted_by__username',
+            'delete_reason',
         )
     records = list(prs)
+    for record in records:
+        record['deleted_by'] = record.pop('deleted_by__username') or ''
 
     # RFQ rollup per PR in a single grouped query (no N+1). Only non-draft RFQs
     # count as "sent"; a non-empty submitted_pdf counts as a supplier response.
@@ -1610,9 +1658,12 @@ def admin_pr_notification_settings(request):
             return json_error(f'{field} must be a boolean', 400)
         updates[field] = value
 
+    before = {field: getattr(settings_row, field) for field in updates}
     for field, value in updates.items():
         setattr(settings_row, field, value)
-    settings_row.save()
+    with transaction.atomic():
+        settings_row.save()
+        _audit_settings(request, 'End User email notifications', before, updates)
 
     return JsonResponse(_serialize_pr_notification_settings(settings_row))
 
@@ -1656,9 +1707,12 @@ def admin_bac_notification_settings(request):
             return json_error(f'{field} must be a boolean', 400)
         updates[field] = value
 
+    before = {field: getattr(settings_row, field) for field in updates}
     for field, value in updates.items():
         setattr(settings_row, field, value)
-    settings_row.save()
+    with transaction.atomic():
+        settings_row.save()
+        _audit_settings(request, 'BAC email notifications', before, updates)
 
     return JsonResponse(_serialize_bac_notification_settings(settings_row))
 
@@ -1686,6 +1740,13 @@ def pr_update_status(request, pr_id: int):
     pr.status = status
     with transaction.atomic():
         pr.save(update_fields=['status', *pr_posting.unpost_if_ineligible(pr, request)])
+        if old_status != status:
+            action = {
+                PurchaseRequest.STATUS_APPROVED: AuditLog.ACTION_APPROVED,
+                PurchaseRequest.STATUS_REJECTED: AuditLog.ACTION_REJECTED,
+            }.get(status, AuditLog.ACTION_STATUS_CHANGED)
+            audit.record(request, action, pr, changes={'status': {'before': old_status, 'after': status}},
+                         reason=str(payload.get('reason') or '').strip())
     _notify_pr_status_change(pr, old_status, status)
 
     return JsonResponse({
@@ -1783,6 +1844,8 @@ def pr_update(request, pr_id: int):
             finalize_review = bool(payload.get('finalize_review'))
             numbering_mode = str(payload.get('pr_number_mode') or 'automatic').lower()
             before_pr = pr_changes.pr_field_values(pr)
+            before_source = pr.source_filename
+            before_pr_no = pr.pr_no
 
             pr.entity_name = entity_name
             pr.source_filename = str(payload.get('source_filename') or pr.source_filename or '').strip()
@@ -1861,7 +1924,7 @@ def pr_update(request, pr_id: int):
                     assigned_number = validate_custom_pr_number(payload.get('custom_pr_number'), config=pr_number_config)
                     if not assigned_number:
                         raise _PrUpdateAbort(json_error(f'Custom PR number must use {_pr_number_pattern_description(pr_number_config)} format', 400))
-                    if PurchaseRequest.objects.filter(pr_no=assigned_number).exclude(id=pr.id).exists():
+                    if PurchaseRequest.all_objects.filter(pr_no=assigned_number).exclude(id=pr.id).exists():
                         raise _PrUpdateAbort(json_error('PR number is already assigned', 409))
                 else:
                     assigned_number = generate_pr_number()
@@ -1892,14 +1955,18 @@ def pr_update(request, pr_id: int):
                     old_value=pr_changes.item_summary(pr_changes.item_field_values(item)), new_value=None,
                     event_type=PRAuditLog.EVENT_ITEM_REMOVED,
                 )
-            if removed:
-                PurchaseRequestItem.objects.filter(id__in=[item.id for item in removed]).delete()
+            # Removed items are kept, marked deleted with the edit's reason.
+            removed_at = timezone.now()
+            for item in removed:
+                item.soft_delete(user, reason, when=removed_at)
 
+            created_items = []
             for target, values in plan:
                 if target is not None:
                     target.save()
                     continue
                 created = PurchaseRequestItem.objects.create(purchase_request=pr, **values)
+                created_items.append(created)
                 pr_changes.log_edit(
                     pr, user, reason, field_name='item', item_id=created.id,
                     old_value=None, new_value=pr_changes.item_summary(pr_changes.item_field_values(created)),
@@ -1908,6 +1975,24 @@ def pr_update(request, pr_id: int):
 
             for item_id, field, old, new in item_diffs:
                 pr_changes.log_edit(pr, user, reason, field_name=field, item_id=item_id, old_value=old, new_value=new)
+
+            changes = {field: {'before': old, 'after': new} for field, old, new in pr_diffs}
+            if before_source != pr.source_filename:
+                # A re-uploaded document: the old file is kept on disk and in storage.
+                changes['source_file'] = {'before': before_source, 'after': pr.source_filename}
+            for item_id, field, old, new in item_diffs:
+                changes[f'item {item_id} {field}'] = {'before': old, 'after': new}
+            if created_items:
+                changes['items_added'] = [pr_changes.item_field_values(item) for item in created_items]
+            if removed:
+                changes['items_removed'] = [pr_changes.item_field_values(item) for item in removed]
+            if finalize_review:
+                changes['pr_no'] = {'before': before_pr_no, 'after': pr.pr_no}
+                changes['status'] = {'before': old_status, 'after': pr.status}
+                if admin_released_keys:
+                    changes['signatures_verified_by_bac'] = list(admin_released_keys)
+            if changes:
+                audit.record(request, AuditLog.ACTION_UPDATED, pr, changes=changes, reason=reason)
     except _PrUpdateAbort as abort:
         return abort.response
     except (ArithmeticError, ValueError, TypeError):
@@ -1963,13 +2048,70 @@ def pr_change_history(request, pr_id: int):
     })
 
 
+PR_HAS_SENT_RFQS_MESSAGE = "This PR already has RFQs sent to suppliers and can't be deleted."
+
+
+def _pr_delete_blocker(pr):
+    """Why the PR cannot be deleted, or ''. Once any RFQ has gone out or any
+    quotation came in, suppliers hold documents that refer to it."""
+    if RFQ.objects.filter(purchase_request=pr).exclude(status=RFQ.STATUS_DRAFT).exists():
+        return PR_HAS_SENT_RFQS_MESSAGE
+    if RFQ.objects.filter(purchase_request=pr, sent_at__isnull=False).exists():
+        return PR_HAS_SENT_RFQS_MESSAGE
+    if Quotation.objects.filter(purchase_request=pr).exclude(status=Quotation.STATUS_DRAFT).exists():
+        return "This PR already has quotations from suppliers and can't be deleted."
+    return ''
+
+
 @csrf_exempt
 @require_http_methods(["DELETE"])
 @require_auth(role='admin')
 def pr_delete(request, pr_id: int):
-    deleted, _ = PurchaseRequest.objects.filter(id=pr_id).delete()
-    if not deleted:
-        return json_error('Purchase Request not found', 404)
+    """Soft-delete a PR: it is hidden, never removed. A reason is required.
+    Its draft RFQs are hidden with it and come back when it is restored."""
+    reason, problem = _read_reason(request)
+    if problem:
+        return problem
+    with transaction.atomic():
+        pr = PurchaseRequest.objects.select_for_update().filter(id=pr_id).first()
+        if pr is None:
+            return json_error('Purchase Request not found', 404)
+        blocker = _pr_delete_blocker(pr)
+        if blocker:
+            return JsonResponse({'success': False, 'message': blocker, 'blocked': True}, status=409)
+        deleted_at = timezone.now()
+        drafts = list(RFQ.objects.filter(purchase_request=pr, status=RFQ.STATUS_DRAFT))
+        for rfq in drafts:
+            rfq.soft_delete(request.auth_user, reason, when=deleted_at)
+        pr.soft_delete(request.auth_user, reason, when=deleted_at)
+        audit.record(request, AuditLog.ACTION_DELETED, pr, reason=reason, changes={
+            'is_deleted': {'before': False, 'after': True},
+            **({'draft_rfqs_hidden': [audit.rfq_label(rfq) for rfq in drafts]} if drafts else {}),
+        })
+    return JsonResponse({'success': True, 'id': pr_id})
+
+
+@csrf_exempt
+@require_POST
+@require_auth(role='admin')
+def pr_restore(request, pr_id: int):
+    """Undo a soft delete, with the draft RFQs that were hidden with it."""
+    reason = _optional_reason(request)
+    with transaction.atomic():
+        pr = PurchaseRequest.all_objects.select_for_update().filter(id=pr_id, is_deleted=True).first()
+        if pr is None:
+            return json_error('Deleted Purchase Request not found', 404)
+        drafts = list(RFQ.all_objects.filter(purchase_request=pr, is_deleted=True, deleted_at=pr.deleted_at))
+        previous = {'deleted_at': pr.deleted_at, 'deleted_by': getattr(pr.deleted_by, 'username', ''),
+                    'delete_reason': pr.delete_reason}
+        for rfq in drafts:
+            rfq.restore()
+        pr.restore()
+        audit.record(request, AuditLog.ACTION_RESTORED, pr, reason=reason, changes={
+            'is_deleted': {'before': True, 'after': False},
+            'was_deleted': previous,
+            **({'draft_rfqs_restored': [audit.rfq_label(rfq) for rfq in drafts]} if drafts else {}),
+        })
     return JsonResponse({'success': True, 'id': pr_id})
 
 
@@ -2023,6 +2165,10 @@ def register(request):
             )
             if role_name == 'buyer' and email:
                 raw_token = _issue_account_setup_token(user)
+            audit.record(request, AuditLog.ACTION_CREATED, user, changes={
+                'username': username, 'role': role_name, 'full_name': full_name,
+                'email': email, 'unit_office': unit_office,
+            })
     except IntegrityError:
         return json_error('Username already exists', 409)
 
@@ -2165,10 +2311,15 @@ def account_profile(request):
     if errors:
         return JsonResponse({'success': False, 'message': 'Please correct the highlighted fields.', 'errors': errors}, status=400)
 
+    before = {field: getattr(user, field) for field in updates}
     for field, value in updates.items():
         setattr(user, field, value)
     if updates:
-        user.save(update_fields=[*updates, 'updated_at'])
+        with transaction.atomic():
+            user.save(update_fields=[*updates, 'updated_at'])
+            changes = audit.diff(before, updates)
+            if changes:
+                audit.record(request, AuditLog.ACTION_UPDATED, user, changes=changes)
     return JsonResponse(_serialize_account_profile(user))
 
 
@@ -2198,15 +2349,17 @@ def account_change_password(request):
     if verify_password(new_password, user.password_hash):
         return json_error('The new password must be different from your current password.', 400)
 
-    user.password_hash = hash_password(new_password)
-    user.save(update_fields=['password_hash', 'updated_at'])
+    with transaction.atomic():
+        user.password_hash = hash_password(new_password)
+        user.save(update_fields=['password_hash', 'updated_at'])
+        audit.record(request, AuditLog.ACTION_PASSWORD_RESET, user, changes={'stage': 'changed by the account owner'})
     return JsonResponse({'success': True, 'message': 'Your password has been changed.'})
 
 
 @require_GET
 @require_auth(role='admin')
 def buyer_account_list(request):
-    accounts = User.objects.filter(role__name='buyer').select_related('role').order_by('-created_at')
+    accounts = User.objects.filter(role__name='buyer').select_related('role', 'deactivated_by').order_by('-created_at')
     payload = [{
         'id': account.id,
         'username': account.username,
@@ -2217,6 +2370,7 @@ def buyer_account_list(request):
         'last_login': account.last_login,
         # Never signed in: the setup email can be sent again.
         'setup_pending': account.last_login is None,
+        **_deactivation_payload(account),
     } for account in accounts]
     return JsonResponse(payload, safe=False)
 
@@ -2246,16 +2400,85 @@ def buyer_account_resend_setup(request, user_id: int):
     return JsonResponse({'success': True, 'welcome_email_sent': sent, 'email': account.email})
 
 
-@csrf_exempt
-@require_http_methods(['DELETE'])
-@require_auth(role='admin')
-def buyer_account_delete(request, user_id: int):
-    account = User.objects.filter(id=user_id, role__name='buyer').first()
-    if not account:
-        return json_error('Buyer account not found', 404)
+def _deactivation_payload(record):
+    """is_active plus who deactivated the account, when and why."""
+    return {
+        'is_active': record.is_active,
+        'deactivated_at': record.deactivated_at,
+        'deactivated_by': record.deactivated_by.username if record.deactivated_by_id else '',
+        'deactivation_reason': record.deactivation_reason,
+    }
 
-    account.delete()
-    return JsonResponse({'success': True, 'id': user_id})
+
+def _optional_reason(request):
+    try:
+        payload = json.loads(request.body.decode('utf-8') or '{}')
+    except Exception:
+        return ''
+    return sanitize_text(str(payload.get('reason') or '')) if isinstance(payload, dict) else ''
+
+
+def _read_reason(request):
+    """The ``reason`` from a JSON body, and an error response if it is too short."""
+    try:
+        payload = json.loads(request.body.decode('utf-8') or '{}')
+    except Exception:
+        return '', json_error('Invalid JSON payload', 400)
+    reason = sanitize_text(str((payload or {}).get('reason') or '')) if isinstance(payload, dict) else ''
+    problem = audit.reason_error(reason)
+    if problem:
+        return reason, JsonResponse({'success': False, 'message': problem, 'errors': {'reason': problem}}, status=400)
+    return reason, None
+
+
+@csrf_exempt
+@require_POST
+@require_auth(role='admin')
+def user_account_deactivate(request, user_id: int):
+    """Deactivate an Admin or End User account; accounts are never deleted.
+    Supplier logins follow their supplier (see ``supplier_deactivate``)."""
+    account = User.objects.filter(id=user_id).select_related('role').first()
+    if not account or account.role.name == 'supplier':
+        return json_error('Account not found', 404)
+    if account.id == request.auth_user.id:
+        return json_error('You cannot deactivate your own account.', 409)
+    if not account.is_active:
+        return json_error('This account is already deactivated.', 409)
+    reason, problem = _read_reason(request)
+    if problem:
+        return problem
+    with transaction.atomic():
+        account.is_active = False
+        account.deactivated_at = timezone.now()
+        account.deactivated_by = request.auth_user
+        account.deactivation_reason = reason
+        account.save(update_fields=['is_active', 'deactivated_at', 'deactivated_by', 'deactivation_reason', 'updated_at'])
+        audit.record(request, AuditLog.ACTION_DEACTIVATED, account, reason=reason,
+                     changes={'is_active': {'before': True, 'after': False}})
+    return JsonResponse({'success': True, 'id': account.id, **_deactivation_payload(account)})
+
+
+@csrf_exempt
+@require_POST
+@require_auth(role='admin')
+def user_account_reactivate(request, user_id: int):
+    account = User.objects.filter(id=user_id).select_related('role').first()
+    if not account or account.role.name == 'supplier':
+        return json_error('Account not found', 404)
+    if account.is_active:
+        return json_error('This account is already active.', 409)
+    reason, problem = _read_reason(request)
+    if problem:
+        return problem
+    with transaction.atomic():
+        account.is_active = True
+        account.deactivated_at = None
+        account.deactivated_by = None
+        account.deactivation_reason = ''
+        account.save(update_fields=['is_active', 'deactivated_at', 'deactivated_by', 'deactivation_reason', 'updated_at'])
+        audit.record(request, AuditLog.ACTION_REACTIVATED, account, reason=reason,
+                     changes={'is_active': {'before': False, 'after': True}})
+    return JsonResponse({'success': True, 'id': account.id, **_deactivation_payload(account)})
 
 
 def _guess_unlinked_supplier(user):
@@ -2286,12 +2509,31 @@ def login_view(request):
     if not username or not password:
         return json_error('Username and password are required', 400)
 
-    user = User.objects.filter(username=username, is_active=True).select_related('role').first()
+    user = User.objects.filter(username=username).select_related('role', 'supplier').first()
+
+    def failed(message, status, why):
+        # The username that was tried is kept; the password never is.
+        audit.record(
+            request, AuditLog.ACTION_LOGIN_FAILED, entity_type=audit.ENTITY_USER,
+            entity_id=user.id if user else None, entity_label=username[:255],
+            changes={'username': username[:255], 'why': why}, actor_role='',
+        )
+        return json_error(message, status)
+
     if not user or not verify_password(password, user.password_hash):
-        return json_error('Invalid username or password', 401)
+        return failed('Invalid username or password', 401, 'unknown username' if not user else 'wrong password')
+
+    # Only after the right password, so the message never confirms that an
+    # account exists to someone guessing.
+    deactivated = not user.is_active or (
+        user.role.name == 'supplier' and user.supplier is not None
+        and (user.supplier.is_deleted or not user.supplier.is_active)
+    )
+    if deactivated:
+        return failed(ACCOUNT_DEACTIVATED_MESSAGE, 403, 'account deactivated')
 
     if role_name and user.role.name != role_name:
-        return json_error('Role mismatch', 403)
+        return failed('Role mismatch', 403, 'role mismatch')
 
     # Resolve which Supplier record this account represents: the account's own
     # link (``User.supplier``), set at registration. It is NEVER taken from
@@ -2325,6 +2567,7 @@ def login_view(request):
     request.session['username'] = user.username
     if supplier is not None:
         request.session['supplier_id'] = supplier.id
+    audit.record(request, AuditLog.ACTION_LOGIN, user, actor=user)
 
     return JsonResponse({
         'success': True,
@@ -2344,6 +2587,9 @@ def login_view(request):
 @csrf_exempt
 @require_POST
 def logout_view(request):
+    user = User.objects.filter(id=request.session.get('user_id')).select_related('role').first()
+    if user is not None:
+        audit.record(request, AuditLog.ACTION_LOGOUT, user, actor=user)
     request.session.flush()
     return JsonResponse({'success': True})
 
@@ -2355,6 +2601,9 @@ def logout_view(request):
 PASSWORD_RESET_TOKEN_TTL = timedelta(minutes=30)
 PASSWORD_RESET_GENERIC_MESSAGE = 'If an account exists for that username or email, a password reset link has been sent.'
 MIN_PASSWORD_LENGTH = 8
+ACCOUNT_DEACTIVATED_MESSAGE = (
+    'This account has been deactivated. Please contact the BAC Secretariat if you need access again.'
+)
 
 
 def _password_reset_generic_response():
@@ -2403,6 +2652,7 @@ def forgot_password(request):
             token_hash=token_hash,
             expires_at=timezone.now() + PASSWORD_RESET_TOKEN_TTL,
         )
+        audit.record(request, AuditLog.ACTION_PASSWORD_RESET, user, actor=user, changes={'stage': 'link requested'})
 
     reset_link = f"{settings.FRONTEND_ORIGIN}/reset-password?token={raw_token}"
     email = EmailMessage(
@@ -2464,6 +2714,7 @@ def reset_password(request):
         user.save(update_fields=['password_hash', 'updated_at'])
         reset_token.used = True
         reset_token.save(update_fields=['used'])
+        audit.record(request, AuditLog.ACTION_PASSWORD_RESET, user, actor=user, changes={'stage': 'completed from the emailed link'})
 
     return JsonResponse({'success': True, 'message': 'Your password has been reset. You can now log in with your new password.'})
 
@@ -2472,13 +2723,20 @@ def reset_password(request):
 # counted on its tab, along with suppliers with unreviewed profile changes.
 SUPPLIER_ATTENTION_STATUSES = {'Pending Review', 'Pending', 'For Compliance'}
 
+# Who can be matched, see opportunities and receive RFQs: approved and active.
+# (Soft-deleted suppliers are already hidden by the default manager.)
+ELIGIBLE_SUPPLIER = Q(status='Approved', is_active=True)
+
 
 @csrf_exempt
 @require_auth(role='admin')
 def supplier_list_create(request):
     if request.method == 'GET':
+        # "Show deleted" adds soft-deleted suppliers, marked as such.
+        show_deleted = request.GET.get('show_deleted') in ('1', 'true')
+        manager = Supplier.all_objects if show_deleted else Supplier.objects
         suppliers = list(
-            Supplier.objects.order_by('-created_at').values(
+            manager.order_by('-created_at').values(
                 'id',
                 'company_name',
                 'email',
@@ -2488,10 +2746,38 @@ def supplier_list_create(request):
                 'contact_person',
                 'products_services',
                 'created_at',
+                'source',
+                'philgeps_no',
+                'is_active',
+                'deactivated_at',
+                'deactivated_by__username',
+                'deactivation_reason',
+                'is_deleted',
+                'deleted_at',
+                'deleted_by__username',
+                'delete_reason',
             )
         )
         new_changes = supplier_changes.new_change_summary()
+        invitations = supplier_onboarding.latest_invitations()
+        source_labels = dict(Supplier.SOURCE_CHOICES)
+        now = timezone.now()
+        on_date = eligibility.today()
+        documents_by_supplier = {}
+        for document in SupplierDocument.objects.filter(supplier_id__in=[s['id'] for s in suppliers]):
+            documents_by_supplier.setdefault(document.supplier_id, []).append(document)
         for supplier in suppliers:
+            # Expired / Expiring soon / No validity date badges, and eligibility.
+            state = eligibility.document_state(
+                SimpleNamespace(business_type=supplier['business_type']), on_date,
+                documents_by_supplier.get(supplier['id'], []),
+            )
+            supplier['document_flags'] = state['flags']
+            supplier['document_flag_codes'] = state['flag_codes']
+            supplier['documents_eligible'] = state['eligible']
+            supplier['source_label'] = source_labels.get(supplier['source'], supplier['source'])
+            # None for self-registered suppliers; otherwise pending, accepted or expired.
+            supplier['invitation'] = supplier_onboarding.invitation_summary(invitations.get(supplier['id']), now)
             supplier['documents_count'] = SupplierDocument.objects.filter(supplier_id=supplier['id']).count()
             supplier['categories'] = list(
                 SupplierCategory.objects.filter(supplier_id=supplier['id']).select_related('category').values_list('category__name', flat=True)
@@ -2500,7 +2786,9 @@ def supplier_list_create(request):
             # Same count as the review's "N new since last BAC decision".
             supplier['new_change_count'] = count
             supplier['last_change_at'] = last_at
-            supplier['needs_attention'] = (
+            supplier['deactivated_by'] = supplier.pop('deactivated_by__username') or ''
+            supplier['deleted_by'] = supplier.pop('deleted_by__username') or ''
+            supplier['needs_attention'] = supplier['is_active'] and not supplier['is_deleted'] and (
                 (supplier['status'] or 'Pending Review') in SUPPLIER_ATTENTION_STATUSES or count > 0
             )
         # Suppliers waiting on the BAC first, the most recent activity (their
@@ -2524,12 +2812,16 @@ def supplier_list_create(request):
     email = data.get('email', '').strip()
     contact_phone = data.get('contactPhone', '').strip()
 
-    supplier = Supplier.objects.create(
-        company_name=company_name,
-        email=email,
-        contact_phone=contact_phone,
-        status='Pending',
-    )
+    with transaction.atomic():
+        supplier = Supplier.objects.create(
+            company_name=company_name,
+            email=email,
+            contact_phone=contact_phone,
+            status='Pending',
+        )
+        audit.record(request, AuditLog.ACTION_CREATED, supplier, changes={
+            'company_name': company_name, 'email': email, 'contact_phone': contact_phone,
+        })
     return JsonResponse({'id': supplier.id}, status=201)
 
 
@@ -2582,7 +2874,7 @@ def suppliers_search(request):
             | Q(id__in=in_category)
         )
     if request.GET.get('approved_only') in ('1', 'true'):
-        supplier_qs = supplier_qs.filter(status='Approved')
+        supplier_qs = supplier_qs.filter(ELIGIBLE_SUPPLIER)
 
     # Drop suppliers already registered under the PR's procurement category -
     # those belong to the category-matched section, never to "Other Suppliers".
@@ -2695,7 +2987,8 @@ def _pr_monthly_volume(months=6):
 
 
 def _rfq_stats():
-    sent_rfqs = RFQ.objects.filter(sent_at__isnull=False).annotate(quotation_count=Count('quotations'))
+    sent_rfqs = RFQ.objects.filter(sent_at__isnull=False).annotate(
+        quotation_count=Count('quotations', filter=Q(quotations__is_deleted=False)))
     aggregates = sent_rfqs.aggregate(
         total_sent=Count('id'),
         # Answered = a quotation was submitted, or the supplier uploaded the
@@ -2720,7 +3013,11 @@ def admin_dashboard_summary(request):
         Category.objects.annotate(
             verified_supplier_count=Count(
                 'supplier_categories',
-                filter=Q(supplier_categories__supplier__status='Approved'),
+                filter=Q(
+                    supplier_categories__supplier__status='Approved',
+                    supplier_categories__supplier__is_active=True,
+                    supplier_categories__supplier__is_deleted=False,
+                ),
                 distinct=True,
             )
         )
@@ -2728,23 +3025,35 @@ def admin_dashboard_summary(request):
         .order_by('-verified_supplier_count', 'name')
     )
 
+    # Deleted suppliers are hidden by the default manager; deactivated ones are left out too.
+    suppliers = Supplier.objects.filter(is_active=True)
+    # Verified documents of approved suppliers expiring within 30 days, or
+    # already expired (those suppliers are out of matching until renewed).
+    expiring = eligibility.expiring_documents(suppliers.filter(status='Approved').prefetch_related('documents'))
     return JsonResponse({
+        'expiring_documents': {
+            'days': document_fields.EXPIRING_SOON_DAYS,
+            'expiring_count': sum(1 for row in expiring if row['code'] == 'expiring_soon'),
+            'expired_count': sum(1 for row in expiring if row['code'] == 'expired'),
+            'documents': expiring[:20],
+        },
         # Legacy fields, kept for any other consumer of this endpoint.
-        'pending_suppliers': Supplier.objects.filter(status__in=['Pending', 'Pending Review']).count(),
-        'under_review_suppliers': Supplier.objects.filter(status='In Review').count(),
-        'action_required_suppliers': Supplier.objects.filter(status='For Compliance').count(),
-        'total_suppliers': Supplier.objects.count(),
+        'pending_suppliers': suppliers.filter(status__in=['Pending', 'Pending Review']).count(),
+        'under_review_suppliers': suppliers.filter(status='In Review').count(),
+        'action_required_suppliers': suppliers.filter(status='For Compliance').count(),
+        'total_suppliers': suppliers.count(),
         'total_purchase_requests': PurchaseRequest.objects.count(),
         'pending_purchase_requests': PurchaseRequest.objects.filter(status__in=['uploaded', 'in_review', 'matched']).count(),
         'approved_purchase_requests': PurchaseRequest.objects.filter(status='approved').count(),
 
-        'supplier_status_breakdown': _status_breakdown(Supplier.objects, KNOWN_SUPPLIER_STATUSES),
+        'supplier_status_breakdown': _status_breakdown(suppliers, KNOWN_SUPPLIER_STATUSES),
         'supplier_category_breakdown': [
             {'category': row['name'], 'count': row['verified_supplier_count']}
             for row in supplier_category_breakdown
         ],
         'document_status_breakdown': _status_breakdown(
-            SupplierDocument.objects, KNOWN_DOCUMENT_STATUSES, field='verification_status'
+            SupplierDocument.objects.filter(supplier__is_active=True, supplier__is_deleted=False),
+            KNOWN_DOCUMENT_STATUSES, field='verification_status'
         ),
         'pr_status_breakdown': _status_breakdown(
             PurchaseRequest.objects, [choice[0] for choice in PurchaseRequest.STATUS_CHOICES]
@@ -2852,6 +3161,10 @@ def _filtered_suppliers(request):
     if category:
         queryset = queryset.filter(supplier_categories__category__name=category)
 
+    source = request.GET.get('source', '').strip()
+    if source in dict(Supplier.SOURCE_CHOICES):
+        queryset = queryset.filter(source=source)
+
     queryset = queryset.filter(_search_q(request.GET.get('search', '').strip(), [
         'company_name', 'contact_person', 'email', 'business_type',
         'supplier_categories__category__name',
@@ -2887,6 +3200,7 @@ def _role_label(user=None, role=''):
 
 @require_GET
 @require_auth(role='admin')
+@_logs_export('Supplier report (CSV)')
 def admin_export_suppliers(request):
     """Stream a CSV of suppliers, filtered like the Supplier Registrations table."""
     queryset = (
@@ -2944,6 +3258,7 @@ def _edited_fields_notice(pr):
 
 @require_GET
 @require_auth(role='admin')
+@_logs_export('Purchase Request report (CSV)')
 def admin_export_purchase_requests(request):
     """Stream a CSV of purchase requests, filtered like the Purchase Requests table."""
     queryset = _filtered_purchase_requests(request).order_by('-created_at')
@@ -2977,6 +3292,7 @@ def admin_export_purchase_requests(request):
 
 @require_GET
 @require_auth(role='admin')
+@_logs_export('Procurement summary (PDF)')
 def admin_procurement_summary_pdf(request):
     """The Procurement Activity Summary PDF for ``date_from``..``date_to``
     (inclusive calendar days in the viewer's ``tz``; either may be left out)."""
@@ -3033,6 +3349,7 @@ def _item_text(values):
 
 @require_GET
 @require_auth(role='admin')
+@_logs_export('PR change history (CSV)')
 def admin_export_pr_audit_trail(request):
     """Stream the audit trail of the Purchase Requests the table shows (same
     filters as the PR export): every BAC edit (``PRAuditLog``) and every post
@@ -3114,6 +3431,7 @@ def admin_export_pr_audit_trail(request):
 
 @require_GET
 @require_auth(role='admin')
+@_logs_export('Supplier change log (CSV)')
 def admin_export_supplier_change_log(request):
     """Stream the change log of the suppliers the table shows (same filters as
     the supplier export): profile edits, category changes, document
@@ -3212,11 +3530,14 @@ def supplier_register(request):
     errors = validate_supplier_payload(payload, files=files, categories=list(Category.objects.filter(is_active=True).values_list('name', flat=True)))
     if invalid_category_ids:
         errors.append('One or more selected supplier categories are invalid or inactive.')
+    document_details, document_errors, detail_messages = _read_registration_details(request, business_document_key, files)
+    errors.extend(detail_messages)
     if errors:
-        return JsonResponse({'success': False, 'message': 'Please correct the highlighted issues.', 'errors': errors}, status=400)
+        return JsonResponse({'success': False, 'message': 'Please correct the highlighted issues.', 'errors': errors,
+                             'document_errors': document_errors}, status=400)
 
     normalized_email = payload['email'].strip().lower()
-    if Supplier.objects.filter(email__iexact=normalized_email).exists():
+    if Supplier.all_objects.filter(email__iexact=normalized_email).exists():
         return JsonResponse({'success': False, 'message': 'A supplier with this email address is already registered.'}, status=409)
 
     categories = [sanitize_text(item) for item in payload.get('categories', []) if sanitize_text(item)]
@@ -3271,16 +3592,19 @@ def supplier_register(request):
                 if not key:
                     continue
                 key_files = request.FILES.getlist(key) if key in OPTIONAL_UPLOAD_KEYS else [request.FILES.get(key)]
-                for uploaded in key_files:
+                for index, uploaded in enumerate(key_files):
                     if not uploaded:
                         continue
                     stored_path = _save_supplier_upload(uploaded)
-                    SupplierDocument.objects.create(
+                    document = SupplierDocument(
                         supplier=supplier,
                         doc_type=key,
                         filename=stored_path,
                         original_name=uploaded.name,
                     )
+                    details_key = f'{key}.{index}' if key in OPTIONAL_UPLOAD_KEYS else key
+                    supplier_documents.apply_details(document, document_details.get(details_key, {}))
+                    document.save()
 
             additional_doc_names = request.POST.getlist('additionalDocNames')
             uploaded_additional_files = request.FILES.getlist('additionalFiles')
@@ -3294,9 +3618,10 @@ def supplier_register(request):
                     original_name=doc_name,
                 )
 
+            login_user = None
             if username:
                 role = Role.objects.get_or_create(name='supplier')[0]
-                User.objects.create(
+                login_user = User.objects.create(
                     username=username,
                     password_hash=hash_password(password),
                     full_name=sanitize_text(payload.get('contactPerson', '')),
@@ -3304,6 +3629,14 @@ def supplier_register(request):
                     supplier=supplier,
                     is_active=True,
                 )
+            audit.record(request, AuditLog.ACTION_CREATED, supplier, actor=login_user,
+                         actor_role='supplier' if login_user else '', changes={
+                'company_name': supplier.company_name, 'email': supplier.email,
+                'business_type': supplier.business_type, 'tin': supplier.tin,
+                'categories': selected_category_names, 'source': 'self-registration',
+                'documents': list(supplier.documents.values_list('doc_type', flat=True)),
+                'login_username': username,
+            })
     except IntegrityError:
         return JsonResponse({'success': False, 'message': 'This username is already taken. Please choose another.'}, status=409)
     except Exception as exc:
@@ -3316,6 +3649,237 @@ def supplier_register(request):
     )
 
     return JsonResponse({'success': True, 'id': supplier.id, 'message': 'Supplier registration submitted successfully. It is now pending review.'}, status=201)
+
+
+# ── Suppliers added by the BAC (encoded or imported) and their invitations ──
+# See api/supplier_onboarding.py. Self-registration above is unchanged.
+
+
+def _read_registration_details(request, business_document_key, files):
+    """The declared details of each uploaded document, validated.
+
+    Posted as one JSON form field ``document_details``: an object keyed by
+    document type, with a list (one entry per file, in order) for the
+    optional documents. Returns ``(cleaned, field_errors, messages)``;
+    cleaned and field_errors are keyed by type, or ``other_eligibility.<i>``.
+    """
+    raw = supplier_documents.parse_details_field(request.POST.get('document_details'))
+    if raw is None or isinstance(raw, list):
+        return {}, {}, ['The document details could not be read. Please try again.']
+    on_date = eligibility.today()
+    cleaned, field_errors, messages = {}, {}, []
+    for key in REQUIRED_UPLOAD_KEYS + [business_document_key]:
+        if not key or key not in files:
+            continue  # a missing file is already reported
+        values, problems = document_fields.validate_details(key, raw.get(key), on_date)
+        cleaned[key] = values
+        if problems:
+            field_errors[key] = problems
+            messages.extend(problems.values())
+    other_details = raw.get('other_eligibility')
+    other_details = other_details if isinstance(other_details, list) else []
+    for index, _ in enumerate(files.get('other_eligibility') or []):
+        entry = other_details[index] if index < len(other_details) else {}
+        values, problems = document_fields.validate_details('other_eligibility', entry, on_date)
+        cleaned[f'other_eligibility.{index}'] = values
+        if problems:
+            field_errors[f'other_eligibility.{index}'] = problems
+            messages.extend(f'Other eligibility document {index + 1}: {message}' for message in problems.values())
+    return cleaned, field_errors, messages
+
+
+@require_GET
+def document_field_config(request):
+    """The detail fields of each document type (public: the registration form needs them)."""
+    return JsonResponse({'documents': document_fields.config_payload(),
+                         'expiring_soon_days': document_fields.EXPIRING_SOON_DAYS})
+
+
+def _missing_required_documents(supplier, documents):
+    required = list(REQUIRED_UPLOAD_KEYS)
+    business_key = get_required_business_document_key(supplier.business_type)
+    if business_key:
+        required.append(business_key)
+    uploaded = {document['doc_type'] for document in documents}
+    return [key for key in required if key not in uploaded]
+
+
+@require_GET
+@require_auth(role='admin')
+def admin_supplier_import_template(request):
+    # A BOM so Excel opens the file as UTF-8 (names with ñ stay intact);
+    # the import accepts files with or without one.
+    response = HttpResponse('﻿' + supplier_onboarding.template_csv(), content_type='text/csv; charset=utf-8')
+    response['Content-Disposition'] = 'attachment; filename="supplier_import_template.csv"'
+    return response
+
+
+@csrf_exempt
+@require_POST
+@require_auth(role='admin')
+def admin_supplier_encode(request):
+    """Add one supplier the BAC knows from PhilGEPS and invite them."""
+    try:
+        data = json.loads(request.body.decode('utf-8'))
+    except Exception:
+        return json_error('Invalid JSON payload', 400)
+    if not isinstance(data, dict):
+        return json_error('Invalid JSON payload', 400)
+
+    cleaned, errors = supplier_onboarding.clean_supplier_data(data, supplier_onboarding.active_categories_by_key())
+    if errors:
+        return JsonResponse({
+            'success': False, 'message': 'Please correct the highlighted fields.',
+            'errors': [message for _, message in errors],
+            'field_errors': {field: message for field, message in reversed(errors)},
+        }, status=400)
+    duplicates = supplier_onboarding.DuplicateIndex().errors_for(cleaned)
+    if duplicates:
+        return JsonResponse({
+            'success': False, 'message': ' '.join(message for _, message in duplicates),
+            'errors': [message for _, message in duplicates],
+            'field_errors': {field: message for field, message in reversed(duplicates)},
+        }, status=409)
+
+    with transaction.atomic():
+        supplier = supplier_onboarding.create_supplier(
+            cleaned, source=Supplier.SOURCE_BAC_ENCODED, admin_user=request.auth_user,
+            note='Encoded by the BAC Secretariat from PhilGEPS details.', request=request,
+        )
+    sent = supplier_onboarding.invite(supplier, request.auth_user, request=request)
+    return JsonResponse({
+        'success': True, 'id': supplier.id, 'company_name': supplier.company_name,
+        'email': supplier.email, 'invitation_sent': sent,
+    }, status=201)
+
+
+@csrf_exempt
+@require_POST
+@require_auth(role='admin')
+def admin_supplier_import(request):
+    """Import suppliers from a CSV. ``?dry_run=1`` only validates and previews."""
+    dry_run = request.GET.get('dry_run', '').lower() in ('1', 'true', 'yes')
+    try:
+        rows = supplier_onboarding.read_import_rows(request.FILES.get('file'))
+    except supplier_onboarding.ImportFileError as exc:
+        return json_error(str(exc), 400)
+
+    if dry_run:
+        results = supplier_onboarding.preview_rows(rows)
+        valid_count = sum(1 for result in results if result['status'] == 'ok')
+        return JsonResponse({
+            'dry_run': True,
+            'total_rows': len(results),
+            'valid_count': valid_count,
+            'error_count': len(results) - valid_count,
+            'rows': [{key: value for key, value in result.items() if key != 'cleaned'} for result in results],
+        })
+
+    summary = supplier_onboarding.import_rows(rows, request.auth_user, request=request)
+    return JsonResponse({'success': True, 'dry_run': False, 'skipped_count': len(summary['skipped']), **summary})
+
+
+@csrf_exempt
+@require_POST
+@require_auth(role='admin')
+def admin_supplier_resend_invitation(request, supplier_id: int):
+    """A new invitation link for a BAC-added supplier who has not claimed
+    their account yet. The previous link stops working."""
+    supplier = Supplier.objects.filter(id=supplier_id).first()
+    if supplier is None:
+        return json_error('Supplier not found', 404)
+    if supplier.login_accounts.exists():
+        return json_error(f'{supplier.company_name} already has an eProcure account.', 409)
+    if not supplier.invitations.exists():
+        return json_error(f'{supplier.company_name} registered on their own; there is no invitation to resend.', 409)
+    if not supplier.email:
+        return json_error('This supplier has no email address to send the invitation to.', 400)
+
+    sent = supplier_onboarding.invite(supplier, request.auth_user, resend=True, request=request)
+    invitation = supplier_onboarding.latest_invitations([supplier.id]).get(supplier.id)
+    return JsonResponse({
+        'success': True, 'invitation_sent': sent, 'email': supplier.email,
+        'invitation': supplier_onboarding.invitation_summary(invitation),
+    })
+
+
+def _invitation_problem_response(problem):
+    return JsonResponse(
+        {'success': False, 'valid': False, 'reason': problem, 'message': supplier_onboarding.INVITATION_MESSAGES[problem]},
+        status=404 if problem == 'invalid' else 410,
+    )
+
+
+@require_GET
+def supplier_invitation_detail(request, token):
+    """Who an invitation link is for, so the claim page can name the company."""
+    invitation, problem = supplier_onboarding.find_invitation(token)
+    if problem:
+        return _invitation_problem_response(problem)
+    return JsonResponse({
+        'success': True, 'valid': True,
+        'company_name': invitation.supplier.company_name,
+        'email': invitation.supplier.email,
+        'expires_at': invitation.expires_at,
+    })
+
+
+@csrf_exempt
+@require_POST
+def supplier_invitation_accept(request, token):
+    """Claim a BAC-added supplier account: choose a username and password."""
+    try:
+        data = json.loads(request.body.decode('utf-8'))
+    except Exception:
+        return json_error('Invalid JSON payload', 400)
+    if not isinstance(data, dict):
+        return json_error('Invalid JSON payload', 400)
+    username = sanitize_text(data.get('username'))
+    password = str(data.get('password') or '')
+    confirm_password = str(data.get('confirm_password') or '')
+
+    with transaction.atomic():
+        invitation, problem = supplier_onboarding.find_invitation(token, for_update=True)
+        if problem:
+            return _invitation_problem_response(problem)
+        supplier = invitation.supplier
+        if supplier.is_deleted or not supplier.is_active:
+            return json_error(ACCOUNT_DEACTIVATED_MESSAGE, 410)
+        if supplier.login_accounts.exists():
+            return json_error(f'{supplier.company_name} already has an eProcure account. Sign in instead.', 409)
+        field_errors = supplier_onboarding.validate_account(username, password, confirm_password)
+        if field_errors:
+            return JsonResponse({
+                'success': False, 'message': next(iter(field_errors.values())), 'field_errors': field_errors,
+            }, status=400)
+        try:
+            with transaction.atomic():
+                user = User.objects.create(
+                    username=username,
+                    password_hash=hash_password(password),
+                    full_name=supplier.contact_person,
+                    email=supplier.email,
+                    role=Role.objects.get_or_create(name='supplier')[0],
+                    supplier=supplier,
+                    is_active=True,
+                )
+        except IntegrityError:
+            return JsonResponse({
+                'success': False, 'message': 'This username is already taken. Please choose another.',
+                'field_errors': {'username': 'This username is already taken. Please choose another.'},
+            }, status=409)
+        invitation.accepted_at = timezone.now()
+        invitation.save(update_fields=['accepted_at'])
+        supplier_onboarding.log_invitation_accepted(supplier, user)
+        audit.record(request, AuditLog.ACTION_CREATED, user, actor=user, changes={
+            'username': user.username, 'role': 'supplier', 'supplier': supplier.company_name,
+            'via': 'BAC invitation',
+        })
+
+    return JsonResponse({
+        'success': True, 'username': user.username,
+        'message': 'Your supplier account is ready. Sign in to complete your profile and upload your documents.',
+    })
 
 
 def _send_supplier_approved_email(supplier) -> bool:
@@ -3377,6 +3941,10 @@ def supplier_update_status(request, supplier_id: int):
     if status in {'Rejected', 'For Compliance'} and not remarks:
         return json_error('Remarks are required for this decision.', 400)
 
+    document_reviews, review_error = _read_document_reviews(request, supplier, payload)
+    if review_error:
+        return review_error
+
     was_approved = supplier.status == 'Approved'
     before_status = supplier.status
     # Read before this decision is logged (logging it resets "since the last
@@ -3393,16 +3961,45 @@ def supplier_update_status(request, supplier_id: int):
         supplier.review_remarks = remarks
         supplier.save(update_fields=['status', 'review_remarks', 'updated_at'])
         supplier_changes.record_status_change(supplier, request, before_status, status, note=remarks)
+        if before_status != status:
+            action = {'Approved': AuditLog.ACTION_APPROVED, 'Rejected': AuditLog.ACTION_REJECTED}.get(
+                status, AuditLog.ACTION_STATUS_CHANGED)
+            audit.record(request, action, supplier, reason=remarks,
+                         changes={'status': {'before': before_status, 'after': status}})
 
-    document_status_updates = payload.get('document_statuses') or {}
-    for document_id, document_status in document_status_updates.items():
-        try:
-            document = supplier.documents.get(id=document_id)
-        except SupplierDocument.DoesNotExist:
-            continue
-        if str(document_status).strip() in {'Pending', 'Verified', 'Rejected'}:
-            document.verification_status = str(document_status).strip()
-            document.save(update_fields=['verification_status'])
+        # The BAC's field checks and corrected validity dates, then the
+        # document decisions (which _read_document_reviews already checked).
+        for document, checks, corrected in document_reviews.values():
+            changes = {}
+            if checks != (document.field_checks or {}):
+                changes['field_checks'] = {'before': supplier_documents.checks_summary(document.field_checks),
+                                           'after': supplier_documents.checks_summary(checks)}
+                document.field_checks = checks
+            if corrected and corrected != document.valid_until:
+                changes['valid_until'] = {'before': document.valid_until.isoformat() if document.valid_until else None,
+                                          'after': corrected.isoformat()}
+                document.valid_until = corrected
+            if changes:
+                document.save(update_fields=['field_checks', 'valid_until'])
+                audit.record(request, AuditLog.ACTION_UPDATED, document, changes=changes,
+                             reason='Validity date corrected by the BAC' if 'valid_until' in changes else '')
+
+        document_status_updates = payload.get('document_statuses') or {}
+        for document_id, document_status in document_status_updates.items():
+            try:
+                document = supplier.documents.get(id=document_id)
+            except (SupplierDocument.DoesNotExist, ValueError):
+                continue
+            new_status = str(document_status).strip()
+            if new_status in {'Pending', 'Verified', 'Rejected'} and new_status != document.verification_status:
+                old_document_status = document.verification_status
+                document.verification_status = new_status
+                document.save(update_fields=['verification_status'])
+                status_changes = {'verification_status': {'before': old_document_status, 'after': new_status}}
+                if document.field_checks:
+                    status_changes['field_checks'] = supplier_documents.checks_summary(document.field_checks)
+                audit.record(request, AuditLog.ACTION_STATUS_CHANGED, document, changes=status_changes,
+                             reason=remarks if new_status == 'Rejected' else '')
 
     # None when no email was due (not a fresh approval); otherwise whether
     # the approval email went out, so the admin screen can say so.
@@ -3426,13 +4023,10 @@ def supplier_update_status(request, supplier_id: int):
         )
         approval_email_sent = _send_supplier_approved_email(supplier)
 
+    on_date = eligibility.today()
     documents = [
-        {
-            'id': doc.id,
-            'doc_type': doc.doc_type,
-            'verification_status': doc.verification_status,
-        }
-        for doc in supplier.documents.order_by('-uploaded_at')
+        supplier_documents.document_payload(doc, request, for_admin=True, on_date=on_date)
+        for doc in supplier.documents.order_by('-uploaded_at', '-id')
     ]
     return JsonResponse({
         'success': True,
@@ -3445,42 +4039,155 @@ def supplier_update_status(request, supplier_id: int):
     })
 
 
-def _supplier_login_accounts(supplier):
-    """User logins that can sign in as this supplier: the accounts linked to
-    it (``User.supplier``), plus any not-yet-linked account the old login
-    match would attach to it (username contained in the supplier email, or
-    full name equal to the contact person).
+def _read_document_reviews(request, supplier, payload):
+    """Read the BAC's document reviews from a decision.
+
+    ``document_reviews`` maps a document id to ``{field_checks: {field:
+    {result, note}}, valid_until}``. Returns ``({id: (document, checks after
+    the review, corrected valid_until)}, error_response)``. Also refuses to
+    verify a document while any declared field is not marked Match; nothing
+    is saved when it refuses.
     """
-    email = (supplier.email or '').strip().lower()
-    contact = (supplier.contact_person or '').strip().lower()
-    matched_ids = list(User.objects.filter(supplier=supplier).values_list('id', flat=True))
-    for account in User.objects.filter(role__name='supplier', supplier__isnull=True):
-        username = (account.username or '').strip().lower()
-        full_name = (account.full_name or '').strip().lower()
-        if (email and username and username in email) or (contact and full_name and full_name == contact):
-            matched_ids.append(account.id)
-    return User.objects.filter(id__in=matched_ids)
+    raw_reviews = payload.get('document_reviews') or {}
+    if not isinstance(raw_reviews, dict):
+        return {}, json_error('Invalid document reviews.', 400)
+    actor_name = getattr(request.auth_user, 'username', '') or ''
+    now = timezone.now()
+    on_date = eligibility.today()
+    reviews = {}
+    for document_id, raw in raw_reviews.items():
+        try:
+            document = supplier.documents.get(id=document_id)
+        except (SupplierDocument.DoesNotExist, ValueError):
+            continue
+        review, problem = supplier_documents.read_review(document, raw, on_date)
+        if problem:
+            return {}, json_error(problem, 400)
+        checks = supplier_documents.merged_checks(document, review, actor_name, now)
+        reviews[document.id] = (document, checks, review['valid_until'])
+
+    for document_id, document_status in (payload.get('document_statuses') or {}).items():
+        if str(document_status).strip() != 'Verified':
+            continue
+        try:
+            document = supplier.documents.get(id=document_id)
+        except (SupplierDocument.DoesNotExist, ValueError):
+            continue
+        if document.verification_status == 'Verified':
+            continue
+        checks = reviews[document.id][1] if document.id in reviews else (document.field_checks or {})
+        unmatched = supplier_documents.unmatched_fields(document, checks)
+        if unmatched:
+            label = document_fields.document_label(document.doc_type)
+            names = ', '.join(document_fields.field_label(document.doc_type, key) for key in unmatched)
+            return {}, json_error(
+                f'Mark every detail of the {label} as Match before verifying it. Not yet matched: {names}.', 400)
+    return reviews, None
+
+
+SUPPLIER_HAS_OPEN_RFQS_MESSAGE = (
+    'This supplier still has RFQs awaiting their response, so it cannot be deleted. '
+    'Deactivate the supplier instead.'
+)
 
 
 @csrf_exempt
 @require_http_methods(["DELETE"])
 @require_auth(role='admin')
 def supplier_delete(request, supplier_id: int):
-    """Permanently remove a supplier and everything attached to it.
-
-    Cascades to SupplierCategory, SupplierDocument, Quotation, Notification and
-    RFQ rows, and also deletes the supplier's login account(s).
-    """
-    try:
-        supplier = Supplier.objects.get(id=supplier_id)
-    except Supplier.DoesNotExist:
-        return json_error('Supplier not found', 404)
-
+    """Soft-delete a supplier: hidden from lists, matching and RFQs, never
+    removed. A reason is required. Its past RFQs and quotations keep its name;
+    its draft RFQs are hidden with it. Its logins can no longer sign in."""
+    reason, problem = _read_reason(request)
+    if problem:
+        return problem
     with transaction.atomic():
-        _supplier_login_accounts(supplier).delete()
-        supplier.delete()
-
+        supplier = Supplier.objects.select_for_update().filter(id=supplier_id).first()
+        if supplier is None:
+            return json_error('Supplier not found', 404)
+        if RFQ.objects.filter(supplier=supplier, status=RFQ.STATUS_SENT).exists():
+            return JsonResponse({'success': False, 'blocked': True, 'message': SUPPLIER_HAS_OPEN_RFQS_MESSAGE}, status=409)
+        deleted_at = timezone.now()
+        drafts = list(RFQ.objects.filter(supplier=supplier, status=RFQ.STATUS_DRAFT))
+        for rfq in drafts:
+            rfq.soft_delete(request.auth_user, reason, when=deleted_at)
+        supplier.soft_delete(request.auth_user, reason, when=deleted_at)
+        audit.record(request, AuditLog.ACTION_DELETED, supplier, reason=reason, changes={
+            'is_deleted': {'before': False, 'after': True},
+            **({'draft_rfqs_hidden': [audit.rfq_label(rfq) for rfq in drafts]} if drafts else {}),
+        })
     return JsonResponse({'success': True, 'id': supplier_id})
+
+
+@csrf_exempt
+@require_POST
+@require_auth(role='admin')
+def supplier_restore(request, supplier_id: int):
+    reason = _optional_reason(request)
+    with transaction.atomic():
+        supplier = Supplier.all_objects.select_for_update().filter(id=supplier_id, is_deleted=True).first()
+        if supplier is None:
+            return json_error('Deleted supplier not found', 404)
+        drafts = list(RFQ.all_objects.filter(supplier=supplier, is_deleted=True, deleted_at=supplier.deleted_at))
+        previous = {'deleted_at': supplier.deleted_at, 'deleted_by': getattr(supplier.deleted_by, 'username', ''),
+                    'delete_reason': supplier.delete_reason}
+        for rfq in drafts:
+            rfq.restore()
+        supplier.restore()
+        audit.record(request, AuditLog.ACTION_RESTORED, supplier, reason=reason, changes={
+            'is_deleted': {'before': True, 'after': False},
+            'was_deleted': previous,
+            **({'draft_rfqs_restored': [audit.rfq_label(rfq) for rfq in drafts]} if drafts else {}),
+        })
+    return JsonResponse({'success': True, 'id': supplier_id})
+
+
+@csrf_exempt
+@require_POST
+@require_auth(role='admin')
+def supplier_deactivate(request, supplier_id: int):
+    """Deactivate a supplier: it stays listed with all its history, but it
+    cannot sign in, is not matched and receives no RFQs."""
+    reason, problem = _read_reason(request)
+    if problem:
+        return problem
+    with transaction.atomic():
+        supplier = Supplier.objects.select_for_update().filter(id=supplier_id).first()
+        if supplier is None:
+            return json_error('Supplier not found', 404)
+        if not supplier.is_active:
+            return json_error('This supplier is already deactivated.', 409)
+        supplier.is_active = False
+        supplier.deactivated_at = timezone.now()
+        supplier.deactivated_by = request.auth_user
+        supplier.deactivation_reason = reason
+        supplier.save(update_fields=['is_active', 'deactivated_at', 'deactivated_by', 'deactivation_reason', 'updated_at'])
+        audit.record(request, AuditLog.ACTION_DEACTIVATED, supplier, reason=reason,
+                     changes={'is_active': {'before': True, 'after': False}})
+    return JsonResponse({'success': True, 'id': supplier.id, **_deactivation_payload(supplier)})
+
+
+@csrf_exempt
+@require_POST
+@require_auth(role='admin')
+def supplier_reactivate(request, supplier_id: int):
+    reason, problem = _read_reason(request)
+    if problem:
+        return problem
+    with transaction.atomic():
+        supplier = Supplier.objects.select_for_update().filter(id=supplier_id).first()
+        if supplier is None:
+            return json_error('Supplier not found', 404)
+        if supplier.is_active:
+            return json_error('This supplier is already active.', 409)
+        supplier.is_active = True
+        supplier.deactivated_at = None
+        supplier.deactivated_by = None
+        supplier.deactivation_reason = ''
+        supplier.save(update_fields=['is_active', 'deactivated_at', 'deactivated_by', 'deactivation_reason', 'updated_at'])
+        audit.record(request, AuditLog.ACTION_REACTIVATED, supplier, reason=reason,
+                     changes={'is_active': {'before': False, 'after': True}})
+    return JsonResponse({'success': True, 'id': supplier.id, **_deactivation_payload(supplier)})
 
 
 # ─── SUPPLIER PORTAL ENDPOINTS ──────────────────────────────────────────────────
@@ -3494,17 +4201,12 @@ def supplier_matching_opportunities(request, supplier_id):
     except Supplier.DoesNotExist:
         return JsonResponse({'error': 'Supplier not found'}, status=404)
 
-    if supplier.status != 'Approved':
+    if supplier.status != 'Approved' or not supplier.is_active:
         return JsonResponse({'opportunities': []})
 
-    required_document_keys = set(REQUIRED_UPLOAD_KEYS)
-    business_key = get_required_business_document_key(supplier.business_type)
-    if business_key:
-        required_document_keys.add(business_key)
-    verified_documents = set(
-        supplier.documents.filter(verification_status='Verified').values_list('doc_type', flat=True)
-    )
-    if required_document_keys - verified_documents:
+    # Missing or expired required documents: no new opportunities (RFQs
+    # already received are unaffected).
+    if not eligibility.document_state(supplier)['eligible']:
         return JsonResponse({'opportunities': []})
 
     supplier_category_ids = set(
@@ -3605,6 +4307,18 @@ def supplier_dashboard_summary(request, supplier_id):
         'unread_notifications': Notification.objects.filter(supplier=supplier, is_read=False).count(),
     }
 
+    # Expired and expiring documents for the renewal banner. A document whose
+    # renewal is already uploaded (and waiting for the BAC) says so instead.
+    state = eligibility.document_state(supplier)
+    renewal_flags = [flag for flag in state['flags'] if flag['code'] in ('expired', 'expiring_soon')]
+    renewed_ids = set(SupplierDocument.objects.filter(
+        id__in=[flag['document_id'] for flag in renewal_flags], superseded_at__isnull=False,
+    ).values_list('id', flat=True))
+    summary['documents_eligible'] = state['eligible']
+    summary['document_renewals'] = [
+        {**flag, 'renewal_pending': flag['document_id'] in renewed_ids} for flag in renewal_flags
+    ]
+
     return JsonResponse(summary)
 
 
@@ -3624,8 +4338,14 @@ def quotation_attachment_upload(request, supplier_id, quotation_id):
     except FileValidationError as exc:
         return JsonResponse({'error': exc.message}, status=400)
     filename = _save_supplier_upload(uploaded)
+    before_attachment = quotation.attachment_filename
     quotation.attachment_filename = filename
-    quotation.save(update_fields=['attachment_filename', 'updated_at'])
+    with transaction.atomic():
+        quotation.save(update_fields=['attachment_filename', 'updated_at'])
+        # A replaced attachment stays in storage; the entry names both files.
+        audit.record(request, AuditLog.ACTION_UPDATED, quotation, changes={
+            'attachment': {'before': before_attachment, 'after': filename},
+        })
     return JsonResponse({'success': True, 'attachment_filename': filename,
         'attachment_url': request.build_absolute_uri(f'/uploads/{filename}')})
 
@@ -3718,6 +4438,15 @@ def supplier_quotations(request, supplier_id):
             if rfq:
                 rfq.status = RFQ.STATUS_QUOTATION_RECEIVED
                 rfq.save(update_fields=['status', 'updated_at'])
+
+            audit.record(request, AuditLog.ACTION_SUBMITTED, quotation, changes={
+                'purchase_request': audit.pr_label(pr),
+                'rfq': audit.rfq_label(rfq) if rfq else '',
+                'quoted_amount': quotation.quoted_amount,
+                'estimated_delivery_days': quotation.estimated_delivery_days,
+                'warranty_months': quotation.warranty_months,
+                'remarks': quotation.remarks,
+            })
 
             # Create notification
             Notification.objects.create(
@@ -3828,17 +4557,11 @@ def supplier_profile(request, supplier_id):
         return JsonResponse({'error': 'Supplier not found'}, status=404)
 
     if request.method == 'GET':
+        on_date = eligibility.today()
+        document_rows = list(supplier.documents.order_by('-uploaded_at', '-id'))
         documents = [
-            {
-                'id': doc.id,
-                'doc_type': doc.doc_type,
-                'original_name': doc.original_name,
-                'filename': doc.filename,
-                'verification_status': doc.verification_status,
-                'uploaded_at': doc.uploaded_at.isoformat(),
-                'file_url': request.build_absolute_uri(f'/uploads/{doc.filename}'),
-            }
-            for doc in supplier.documents.order_by('-uploaded_at')
+            supplier_documents.document_payload(doc, request, for_admin=request.auth_role == 'admin', on_date=on_date)
+            for doc in document_rows
         ]
         categories = list(
             SupplierCategory.objects.filter(supplier=supplier).select_related('category').values_list('category__name', flat=True)
@@ -3865,6 +4588,15 @@ def supplier_profile(request, supplier_id):
             'category_ids': category_ids,
             'created_at': supplier.created_at.isoformat(),
             'documents': documents,
+            'philgeps_no': supplier.philgeps_no,
+            'source': supplier.source,
+            **_deactivation_payload(supplier),
+            # Required documents never uploaded (a supplier the BAC added
+            # starts with none); the Company Profile offers an upload for each.
+            'missing_documents': _missing_required_documents(supplier, documents),
+            # Eligibility from the documents (expired, expiring soon, ...).
+            'document_state': eligibility.document_state(supplier, on_date, document_rows),
+            'document_fields': document_fields.config_payload(),
         }
         # The change log is for BAC review; suppliers don't receive it.
         if request.auth_role == 'admin':
@@ -3967,6 +4699,19 @@ def supplier_profile(request, supplier_id):
                     supplier, request, before_status, supplier.status,
                     note=review_note, changed_at=changed_at,
                 )
+                changes = audit.diff(before_fields, {field: getattr(supplier, field) for field in before_fields})
+                changes = {field: value for field, value in changes.items()
+                           if supplier_changes.text_value(value['before']) != supplier_changes.text_value(value['after'])}
+                if categories_changed:
+                    changes['categories'] = {
+                        'before': sorted(before_category_names),
+                        'after': sorted(category.name for category in selected_categories),
+                    }
+                if before_status != supplier.status:
+                    changes['status'] = {'before': before_status, 'after': supplier.status}
+                if changes:
+                    audit.record(request, AuditLog.ACTION_UPDATED, supplier, changes=changes,
+                                 reason=review_note if before_status != supplier.status else '')
 
             # After the commit: emails never describe a save that rolled back.
             review_email_sent = None
@@ -4001,7 +4746,13 @@ def supplier_profile(request, supplier_id):
 @require_POST
 @require_auth(role='supplier', owner_param='supplier_id')
 def supplier_resubmit_document(request, supplier_id):
-    """Store a replacement supplier document for BAC verification."""
+    """Store a replacement or renewed supplier document for BAC verification.
+
+    The new document carries its own declared details and starts Pending;
+    the earlier one is kept and marked replaced. An Approved supplier stays
+    Approved (a renewal never cancels the older verified document while it is
+    still valid); only a For Compliance account goes back to Pending Review.
+    """
     try:
         supplier = Supplier.objects.get(id=supplier_id)
     except Supplier.DoesNotExist:
@@ -4015,18 +4766,39 @@ def supplier_resubmit_document(request, supplier_id):
         validate_upload(uploaded, UploadKind.SUPPLIER_REQUIREMENT)
     except FileValidationError as exc:
         return JsonResponse({'error': exc.message}, status=400)
+    raw_details = supplier_documents.parse_details_field(request.POST.get('details'))
+    if raw_details is None or isinstance(raw_details, list):
+        return JsonResponse({'error': 'The document details could not be read. Please try again.'}, status=400)
+    details, detail_errors = document_fields.validate_details(document_type, raw_details, eligibility.today())
+    if detail_errors:
+        return JsonResponse({'error': ' '.join(detail_errors.values()), 'field_errors': detail_errors}, status=400)
 
     filename = _save_supplier_upload(uploaded)
     previous = supplier.documents.filter(doc_type=document_type).order_by('-uploaded_at', '-id').first()
     before_status = supplier.status
     with transaction.atomic():
-        document = SupplierDocument.objects.create(
+        document = SupplierDocument(
             supplier=supplier,
             doc_type=document_type,
             filename=filename,
             original_name=uploaded.name,
             verification_status='Pending',
         )
+        supplier_documents.apply_details(document, details)
+        document.save()
+        # The earlier upload and its file are kept, only marked as replaced.
+        superseded = []
+        if document_type not in SupplierDocument.MULTI_FILE_TYPES:
+            superseded = list(supplier.documents.filter(doc_type=document_type, superseded_by__isnull=True).exclude(id=document.id))
+            for old in superseded:
+                old.superseded_by = document
+                old.superseded_at = document.uploaded_at
+                old.save(update_fields=['superseded_by', 'superseded_at'])
+        audit.record(request, AuditLog.ACTION_CREATED, document, changes={
+            'file': uploaded.name,
+            'replaces': [old.original_name or old.filename for old in superseded],
+            'details': details,
+        })
         # A replacement document must send the supplier account back through BAC review.
         if supplier.status == 'For Compliance':
             supplier.status = 'Pending Review'
@@ -4042,16 +4814,17 @@ def supplier_resubmit_document(request, supplier_id):
             supplier, request, before_status, supplier.status,
             note='Document resubmission sent the account back for BAC review.', changed_at=changed_at,
         )
+        if before_status != supplier.status:
+            audit.record(request, AuditLog.ACTION_STATUS_CHANGED, supplier,
+                         reason='Document resubmission sent the account back for BAC review.',
+                         changes={'status': {'before': before_status, 'after': supplier.status}})
     review_email_sent = None
     if supplier.status == 'Pending Review' and before_status != supplier.status:
         review_email_sent = _email_changes_submitted(supplier)
-    return JsonResponse({'success': True, 'supplier_status': supplier.status, 'review_email_sent': review_email_sent, 'document': {
-        'id': document.id, 'doc_type': document.doc_type,
-        'filename': document.filename, 'original_name': document.original_name,
-        'verification_status': document.verification_status,
-        'uploaded_at': document.uploaded_at.isoformat(),
-        'file_url': request.build_absolute_uri(f'/uploads/{document.filename}'),
-    }})
+    return JsonResponse({
+        'success': True, 'supplier_status': supplier.status, 'review_email_sent': review_email_sent,
+        'document': supplier_documents.document_payload(document, request, for_admin=False, on_date=eligibility.today()),
+    })
 
 
 @require_GET
@@ -4180,6 +4953,7 @@ def pr_items_assign_categories(request, pr_id):
         return json_error('assignments must be a list', 400)
 
     old_status = pr.status
+    before_categories = dict(pr.line_items.values_list('id', 'category'))
 
     with transaction.atomic():
         for a in assignments:
@@ -4189,6 +4963,7 @@ def pr_items_assign_categories(request, pr_id):
                 PurchaseRequestItem.objects.filter(
                     id=item_id, purchase_request_id=pr_id
                 ).update(category=category)
+        after_categories = dict(pr.line_items.values_list('id', 'category'))
 
         assigned_categories = list(
             PurchaseRequestItem.objects
@@ -4206,12 +4981,47 @@ def pr_items_assign_categories(request, pr_id):
         )
         pr.status = PurchaseRequest.STATUS_MATCHED if all_items_categorized else PurchaseRequest.STATUS_IN_REVIEW
         pr.save(update_fields=['category', 'status', *pr_posting.unpost_if_ineligible(pr, request)])
+        changes = {
+            f'item {item_id} category': {'before': before_categories.get(item_id), 'after': category}
+            for item_id, category in after_categories.items()
+            if (before_categories.get(item_id) or None) != (category or None)
+        }
+        if old_status != pr.status:
+            changes['status'] = {'before': old_status, 'after': pr.status}
+        if changes:
+            audit.record(request, AuditLog.ACTION_UPDATED, pr, changes=changes)
 
     _notify_pr_status_change(pr, old_status, pr.status, is_automatic=True)
 
     return JsonResponse({
         'success': True, 'category': pr.category or '', 'status': pr.status,
         'posted_at': pr.posted_at, 'posted_by': pr.posted_by,
+    })
+
+
+@require_GET
+@require_auth(role='admin')
+def pr_ai_category_suggestions(request, pr_id):
+    """AI-suggested categories for a PR's items, for the BAC to confirm.
+
+    Only a suggestion: nothing is saved here. When the AI cannot help (no API
+    key, network or quota trouble) the reply says so with ``available: false``
+    and the BAC assigns categories manually.
+    """
+    try:
+        pr = PurchaseRequest.objects.get(id=pr_id)
+    except PurchaseRequest.DoesNotExist:
+        return json_error('Purchase Request not found', 404)
+
+    items = list(pr.line_items.order_by('id'))
+    try:
+        suggestions = ai_categorizer.suggest_categories(items, exclude_pr_id=pr.id)
+    except ai_categorizer.AIUnavailable as exc:
+        return JsonResponse({'available': False, 'message': str(exc), 'suggestions': {}})
+
+    return JsonResponse({
+        'available': True,
+        'suggestions': {str(item_id): suggestion for item_id, suggestion in suggestions.items()},
     })
 
 
@@ -4267,29 +5077,27 @@ def pr_supplier_match(request, pr_id):
     # PR's group categories - computed once, reused per group.
     candidate_ids = set(
         SupplierCategory.objects
-        .filter(category__name__in=category_names, supplier__status='Approved')
+        .filter(category__name__in=category_names, supplier__status='Approved',
+                supplier__is_active=True, supplier__is_deleted=False)
         .values_list('supplier_id', flat=True)
     )
     suppliers_by_id = {
-        s.id: s for s in Supplier.objects.filter(id__in=candidate_ids)
+        s.id: s for s in Supplier.objects.filter(id__in=candidate_ids).prefetch_related('documents')
     }
-    required_document_keys = set(REQUIRED_UPLOAD_KEYS)
+    # One rule for every screen (api/eligibility.py): a missing or expired
+    # required document excludes the supplier; expiring soon and a missing
+    # validity date are only flagged.
+    on_date = eligibility.today()
     compliance_by_id = {}
     for supplier in suppliers_by_id.values():
-        required_keys = set(required_document_keys)
-        business_key = get_required_business_document_key(supplier.business_type)
-        if business_key:
-            required_keys.add(business_key)
-        verified_documents = set(
-            supplier.documents.filter(verification_status='Verified')
-            .values_list('doc_type', flat=True)
-        )
-        missing_documents = sorted(required_keys - verified_documents)
+        state = eligibility.document_state(supplier, on_date, list(supplier.documents.all()))
         compliance_by_id[supplier.id] = {
-            'eligible': not missing_documents,
-            'missing_documents': missing_documents,
-            'required_documents': sorted(required_keys),
-            'compliance_percentage': round(((len(required_keys) - len(missing_documents)) / len(required_keys)) * 100) if required_keys else 100,
+            'eligible': state['eligible'],
+            'missing_documents': state['missing_documents'],
+            'required_documents': state['required_documents'],
+            'compliance_percentage': state['compliance_percentage'],
+            'document_flags': state['flags'],
+            'excluded_reasons': state['reasons'],
         }
 
     # Advisory ranking of the eligible suppliers (never excludes anyone).
@@ -4306,10 +5114,18 @@ def pr_supplier_match(request, pr_id):
             .values_list('supplier_id', flat=True)
         )
         matched = []
+        excluded = []
         for supplier_id in cat_supplier_ids:
             supplier = suppliers_by_id.get(supplier_id)
             compliance = compliance_by_id.get(supplier_id)
-            if not supplier or not compliance or not compliance['eligible']:
+            if not supplier or not compliance:
+                continue
+            if not compliance['eligible']:
+                excluded.append({
+                    'id': supplier.id,
+                    'company_name': supplier.company_name,
+                    'reasons': compliance['excluded_reasons'],
+                })
                 continue
             matched.append({
                 'id': supplier.id,
@@ -4336,7 +5152,9 @@ def pr_supplier_match(request, pr_id):
             'item_count': len(group_items),
             'items': [_item_brief(i) for i in group_items],
             'suppliers': matched,
-            'eligibility_rule': 'Approved supplier with all required compliance documents verified',
+            # Approved suppliers of the category left out, with the reason.
+            'excluded_suppliers': sorted(excluded, key=lambda row: row['company_name'].lower()),
+            'eligibility_rule': 'Approved supplier with every required document verified and not expired',
         })
 
     return JsonResponse({
@@ -4540,7 +5358,8 @@ def _rfq_number(pr, lock=False):
         PRNumberSequence.objects.select_for_update().filter(key='rfq').first()
 
     highest = 0
-    for value in RFQ.objects.filter(rfq_no__startswith=prefix).values_list('rfq_no', flat=True):
+    # Deleted RFQs included: their numbers are never reused.
+    for value in RFQ.all_objects.filter(rfq_no__startswith=prefix).values_list('rfq_no', flat=True):
         suffix = value[len(prefix):]
         if suffix.isdigit():
             highest = max(highest, int(suffix))
@@ -4662,14 +5481,22 @@ def _resolve_rfq_group(pr, payload):
     return category, group_items, None
 
 
-def _sync_rfq_items(rfq, items):
-    """Make ``rfq.rfq_items`` exactly the given PurchaseRequestItem set."""
+def _sync_rfq_items(rfq, items, request=None):
+    """Make ``rfq.rfq_items`` exactly the given PurchaseRequestItem set.
+
+    ``RFQItem`` rows are only the RFQ's current item list (a join table), so a
+    removed one is deleted - and, for an existing RFQ, the before/after item
+    list is written to the audit log."""
     wanted_ids = {i.id for i in items}
     existing_ids = set(
         rfq.rfq_items.values_list('purchase_request_item_id', flat=True)
     )
     to_add = wanted_ids - existing_ids
     to_remove = existing_ids - wanted_ids
+    if request is not None and existing_ids and (to_add or to_remove):
+        audit.record(request, AuditLog.ACTION_UPDATED, rfq, changes={
+            'items': {'before': sorted(existing_ids), 'after': sorted(wanted_ids)},
+        })
     if to_remove:
         rfq.rfq_items.filter(purchase_request_item_id__in=to_remove).delete()
     if to_add:
@@ -4710,6 +5537,8 @@ def admin_rfq(request, pr_id):
     # Mandatory supplier restriction - enforced for BOTH the normal path and a
     # manual BAC selection. Manual selection only ever bypasses the CATEGORY
     # match requirement, never the approval/active-status rule.
+    if not supplier.is_active:
+        return json_error('This supplier is deactivated and cannot receive RFQs.', 400)
     if supplier.status != 'Approved':
         return json_error('Supplier is not eligible because the supplier is not approved.', 400)
 
@@ -4773,6 +5602,16 @@ def admin_rfq(request, pr_id):
             )
         rfq = existing_for_group
 
+    # A new RFQ, or sending a draft, needs every required document verified
+    # and unexpired - manual BAC selections included. RFQs already sent are
+    # never checked, so expiry does not touch them.
+    if rfq is None or (rfq.status == RFQ.STATUS_DRAFT and payload.get('send')):
+        state = eligibility.document_state(supplier)
+        if not state['eligible']:
+            return JsonResponse({'success': False, 'message': eligibility.ineligible_message(state),
+                                 'error': eligibility.ineligible_message(state), 'reasons': state['reasons']},
+                                status=400)
+
     # The email itself is written by _rfq_email_content when the RFQ is sent;
     # a draft only carries a working subject.
     default_subject = f"Request for Quotation - PR {pr.pr_no or pr.id}"
@@ -4805,6 +5644,7 @@ def admin_rfq(request, pr_id):
     pr_abc = _pr_abc(pr)
 
     rfq_created = rfq is None
+    rfq_before = None if rfq_created else _rfq_audit_values(rfq)
     if not rfq:
         with transaction.atomic():
             rfq = RFQ.objects.create(
@@ -4822,6 +5662,9 @@ def admin_rfq(request, pr_id):
                 selection_type=selection_type,
             )
             _sync_rfq_items(rfq, group_items)
+            audit.record(request, AuditLog.ACTION_CREATED, rfq, changes={
+                **_rfq_audit_values(rfq), 'purchase_request': audit.pr_label(pr),
+            })
     else:
         # A draft re-syncs to the current PR grand total (this is also the value
         # persisted when it is issued below). An already-issued RFQ keeps its
@@ -4840,7 +5683,7 @@ def admin_rfq(request, pr_id):
         if is_manual_selection or 'selection_type' in payload or 'manual_selection' in payload:
             rfq.selection_type = selection_type
         if not rfq.rfq_items.exists():
-            _sync_rfq_items(rfq, group_items)
+            _sync_rfq_items(rfq, group_items, request=request)
         if request.method == 'PATCH':
             rfq.save(update_fields=['subject', 'message', 'abc', 'additional_notes', 'mode_of_procurement', 'quotation_basis', 'selection_type', 'category', 'created_by', 'updated_at'])
 
@@ -4865,6 +5708,7 @@ def admin_rfq(request, pr_id):
         except ValueError:
             return json_error('RFQ PDF generation failed. Please verify the PR data and try again.', 500)
         rfq.save(update_fields=['pdf_file', 'updated_at'])
+        audit.record(request, AuditLog.ACTION_GENERATED, rfq, changes={'pdf_file': rfq.pdf_file})
 
     if should_send:
         if not supplier.email or '@' not in supplier.email:
@@ -4892,6 +5736,11 @@ def admin_rfq(request, pr_id):
         rfq.status = RFQ.STATUS_SENT
         rfq.sent_at = timezone.now()
         rfq.save(update_fields=['status', 'sent_at', 'subject', 'message', 'mode_of_procurement', 'quotation_basis', 'abc', 'additional_notes', 'selection_type', 'category', 'pdf_file', 'updated_at', *justification_fields])
+        audit.record(request, AuditLog.ACTION_SENT, rfq, reason=rfq.splitting_justification or '', changes={
+            'status': {'before': RFQ.STATUS_DRAFT, 'after': RFQ.STATUS_SENT},
+            'rfq_no': rfq.rfq_no, 'sent_to': supplier.email,
+            **({'possible_splitting_justified': True} if rfq.splitting_justification else {}),
+        })
         Notification.objects.create(
             supplier=supplier,
             notification_type=Notification.TYPE_RFQ_RECEIVED,
@@ -4906,7 +5755,77 @@ def admin_rfq(request, pr_id):
     else:
         rfq.save(update_fields=['subject', 'message', 'mode_of_procurement', 'quotation_basis', 'abc', 'additional_notes', 'selection_type', 'category', 'pdf_file', 'updated_at'])
 
+    if rfq_before is not None:
+        changes = audit.diff(rfq_before, _rfq_audit_values(rfq))
+        if changes:
+            audit.record(request, AuditLog.ACTION_UPDATED, rfq, changes=changes)
+
     return JsonResponse(_rfq_payload(rfq, request), status=201 if rfq_created else 200)
+
+
+def _rfq_audit_values(rfq):
+    """The RFQ fields the BAC edits, as recorded in the audit log."""
+    return {
+        'supplier': rfq.supplier_display_name,
+        'category': rfq.category.name if rfq.category_id else '',
+        'mode_of_procurement': rfq.mode_of_procurement,
+        'quotation_basis': rfq.quotation_basis,
+        'selection_type': rfq.selection_type,
+        'abc': rfq.abc,
+        'additional_notes': rfq.additional_notes,
+    }
+
+
+def _rfq_delete_blocker(rfq):
+    if rfq.status != RFQ.STATUS_DRAFT or rfq.sent_at or rfq.rfq_no:
+        return 'Only draft RFQs can be deleted. This RFQ was already sent to the supplier.'
+    return ''
+
+
+@csrf_exempt
+@require_http_methods(['DELETE'])
+@require_auth(role='admin')
+def rfq_delete(request, rfq_id):
+    """Soft-delete a draft RFQ (never one that was sent). A reason is required."""
+    reason, problem = _read_reason(request)
+    if problem:
+        return problem
+    with transaction.atomic():
+        rfq = RFQ.objects.select_for_update().filter(id=rfq_id).first()
+        if rfq is None:
+            return json_error('RFQ not found', 404)
+        blocker = _rfq_delete_blocker(rfq)
+        if blocker:
+            return JsonResponse({'success': False, 'blocked': True, 'message': blocker}, status=409)
+        rfq.soft_delete(request.auth_user, reason)
+        audit.record(request, AuditLog.ACTION_DELETED, rfq, reason=reason, changes={
+            'is_deleted': {'before': False, 'after': True},
+            'purchase_request': audit.pr_label(rfq.purchase_request),
+            'supplier': rfq.supplier_display_name,
+        })
+    return JsonResponse({'success': True, 'id': rfq.id})
+
+
+@csrf_exempt
+@require_POST
+@require_auth(role='admin')
+def rfq_restore(request, rfq_id):
+    reason = _optional_reason(request)
+    with transaction.atomic():
+        rfq = RFQ.all_objects.select_for_update().filter(id=rfq_id, is_deleted=True).first()
+        if rfq is None:
+            return json_error('Deleted RFQ not found', 404)
+        if rfq.purchase_request.is_deleted:
+            return json_error('Restore its Purchase Request first; this RFQ comes back with it.', 409)
+        if rfq.supplier_id and rfq.supplier.is_deleted:
+            return json_error('Restore its supplier first; this RFQ comes back with it.', 409)
+        previous = {'deleted_at': rfq.deleted_at, 'deleted_by': getattr(rfq.deleted_by, 'username', ''),
+                    'delete_reason': rfq.delete_reason}
+        rfq.restore()
+        audit.record(request, AuditLog.ACTION_RESTORED, rfq, reason=reason, changes={
+            'is_deleted': {'before': True, 'after': False}, 'was_deleted': previous,
+        })
+    return JsonResponse({'success': True, 'id': rfq.id})
 
 
 def _rfq_email_content(rfq, pr, supplier):
@@ -5079,6 +5998,10 @@ def manual_rfq_create(request, pr_id):
                 rfq.save(update_fields=['pdf_file', 'updated_at', *justification_fields])
             except ValueError:
                 raise RuntimeError('pdf')
+            audit.record(request, AuditLog.ACTION_CREATED, rfq, reason=rfq.splitting_justification or '', changes={
+                **_rfq_audit_values(rfq), 'purchase_request': audit.pr_label(pr),
+                'delivery': 'manual (printed and handed over)', 'rfq_no': rfq.rfq_no, 'pdf_file': rfq.pdf_file,
+            })
     except RuntimeError:
         return json_error('RFQ PDF generation failed. Please verify the PR data and try again.', 500)
 
@@ -5131,6 +6054,7 @@ def manual_rfq_pdf(request, rfq_id):
             file_url, path = generate_rfq_pdf(rfq)
             rfq.pdf_file = file_url.replace('/uploads/', '').lstrip('/')
             rfq.save(update_fields=['pdf_file', 'updated_at'])
+            audit.record(request, AuditLog.ACTION_GENERATED, rfq, changes={'pdf_file': rfq.pdf_file})
             pdf_path = Path(path)
         except ValueError:
             return json_error('Unable to regenerate the RFQ PDF.', 500)
@@ -5164,10 +6088,17 @@ def manual_rfq_completed(request, rfq_id):
         return json_error(exc.message, 400)
 
     is_replacement = bool(rfq.submitted_pdf)
+    before = {'status': rfq.status, 'submitted_pdf': rfq.submitted_pdf}
     rfq.submitted_pdf = _save_supplier_upload(uploaded)
     rfq.submitted_at = timezone.now()
     rfq.status = RFQ.STATUS_QUOTATION_RECEIVED
-    rfq.save(update_fields=['submitted_pdf', 'submitted_at', 'status', 'updated_at'])
+    with transaction.atomic():
+        rfq.save(update_fields=['submitted_pdf', 'submitted_at', 'status', 'updated_at'])
+        # A replaced file stays in storage; the audit entry names both.
+        audit.record(request, AuditLog.ACTION_SUBMITTED, rfq, changes={
+            **audit.diff(before, {'status': rfq.status, 'submitted_pdf': rfq.submitted_pdf}),
+            'uploaded_by': 'BAC, for a manual supplier', 'replacement': is_replacement,
+        })
     return JsonResponse({'success': True, 'replaced': is_replacement, **_rfq_payload(rfq, request)})
 
 
@@ -5178,7 +6109,11 @@ def supplier_rfqs(request, supplier_id):
         supplier = Supplier.objects.get(id=supplier_id)
     except Supplier.DoesNotExist:
         return json_error('Supplier not found', 404)
-    rfqs = RFQ.objects.filter(supplier=supplier).select_related('purchase_request').prefetch_related('purchase_request__line_items')
+    # Never an RFQ of a deleted PR (its drafts are hidden with it anyway).
+    rfqs = (
+        RFQ.objects.filter(supplier=supplier, purchase_request__is_deleted=False)
+        .select_related('purchase_request').prefetch_related('purchase_request__line_items')
+    )
     return JsonResponse({'rfqs': [_rfq_payload(rfq, request) for rfq in rfqs]})
 
 
@@ -5201,7 +6136,9 @@ def supplier_rfq_response(request, supplier_id, rfq_id):
         return json_error('Supplier not found', 404)
 
     # Authorisation: the RFQ must belong to this supplier.
-    rfq = RFQ.objects.filter(id=rfq_id, supplier=supplier).select_related('purchase_request').first()
+    rfq = RFQ.objects.filter(
+        id=rfq_id, supplier=supplier, purchase_request__is_deleted=False,
+    ).select_related('purchase_request').first()
     if not rfq:
         return json_error('RFQ not found for this supplier.', 404)
 
@@ -5217,11 +6154,18 @@ def supplier_rfq_response(request, supplier_id, rfq_id):
         return json_error(exc.message, 400)
 
     is_replacement = bool(rfq.submitted_pdf)
+    before = {'status': rfq.status, 'submitted_pdf': rfq.submitted_pdf}
     filename = _save_supplier_upload(uploaded)
     rfq.submitted_pdf = filename
     rfq.submitted_at = timezone.now()
     rfq.status = RFQ.STATUS_QUOTATION_RECEIVED
-    rfq.save(update_fields=['submitted_pdf', 'submitted_at', 'status', 'updated_at'])
+    with transaction.atomic():
+        rfq.save(update_fields=['submitted_pdf', 'submitted_at', 'status', 'updated_at'])
+        # A replaced file stays in storage; the audit entry names both.
+        audit.record(request, AuditLog.ACTION_SUBMITTED, rfq, changes={
+            **audit.diff(before, {'status': rfq.status, 'submitted_pdf': rfq.submitted_pdf}),
+            'replacement': is_replacement,
+        })
 
     Notification.objects.create(
         supplier=supplier,
@@ -5338,6 +6282,7 @@ def _filtered_issued_rfqs(request, splitting_links=None):
 
 @require_GET
 @require_auth(role='admin')
+@_logs_export('RFQ report (CSV)')
 def admin_export_rfqs(request):
     """Stream a CSV with one row per issued RFQ (one supplier, one category
     group), with the supplier's response and any quotation figures alongside.

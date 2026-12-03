@@ -2,7 +2,7 @@
 // and records every request (method, path, body) the UI sends. Flow tests
 // snapshot those records, so any change to an endpoint, method or payload
 // during the UI refactor fails the suite.
-import { render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { vi } from 'vitest'
 import { createElement } from 'react'
@@ -119,3 +119,13 @@ export async function acceptConfirmation(user, confirmName = /^confirm|^send|^as
 }
 
 export const pdfFile = (name = 'document.pdf') => new File(['%PDF-1.4 test'], name, { type: 'application/pdf' })
+
+// Fill one document's detail fields (components/DocumentDetails.jsx), whose
+// inputs have the ids `${idPrefix}__${key}`.
+export function fillDocumentDetails(idPrefix, values) {
+  Object.entries(values).forEach(([key, value]) => {
+    const input = document.getElementById(`${idPrefix}__${key}`)
+    if (!input) throw new Error(`No detail field ${idPrefix}__${key}`)
+    fireEvent.change(input, { target: { value } })
+  })
+}

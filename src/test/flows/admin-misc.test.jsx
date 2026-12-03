@@ -100,21 +100,34 @@ describe('end user accounts', () => {
     expect(await screen.findByText(/the setup email to ana@ctu\.edu\.ph could not be sent/i)).toBeInTheDocument()
   })
 
-  it('deletes an account after confirmation', async () => {
+  it('deactivates an account with a reason instead of deleting it', async () => {
     signIn(adminUser)
+    const account = { id: 5, full_name: 'Ana Cruz', username: 'ana.cruz', email: 'ana@ctu.edu.ph', unit_office: 'ICT Office', is_active: true }
     const api = installApi({
       ...baseRoutes,
-      'GET /api/buyer-accounts/': { json: [{ id: 5, full_name: 'Ana Cruz', username: 'ana.cruz', email: 'ana@ctu.edu.ph', unit_office: 'ICT Office' }] },
-      'DELETE /api/buyer-accounts/5/': { json: {} },
+      'GET /api/buyer-accounts/': { json: [account] },
+      'POST /api/users/5/deactivate/': { json: { ...account, is_active: false, deactivation_reason: 'Transferred to another campus' } },
     })
     const { user } = renderAt('/admin')
     await user.click(screen.getAllByRole('button', { name: /end user accounts/i })[0])
 
-    await user.click(await screen.findByRole('button', { name: /^delete/i }))
-    const dialog = await screen.findByRole('alertdialog', { name: /delete end user account/i })
-    await user.click(within(dialog).getByRole('button', { name: /delete account/i }))
+    await user.click(await screen.findByRole('button', { name: /deactivate account ana\.cruz/i }))
+    expect(screen.queryByRole('button', { name: /^delete/i })).not.toBeInTheDocument()
+    const dialog = await screen.findByRole('alertdialog', { name: /deactivate end user account/i })
 
-    await waitFor(() => expect(api.find('DELETE', '/api/buyer-accounts/5/')).toHaveLength(1))
+    // A reason is required: too short is refused without calling the server.
+    await user.type(within(dialog).getByRole('textbox'), 'moved')
+    await user.click(within(dialog).getByRole('button', { name: /deactivate account/i }))
+    expect(await within(dialog).findByText(/at least 10 characters/i)).toBeInTheDocument()
+    expect(api.find('POST', '/api/users/5/deactivate/')).toHaveLength(0)
+
+    await user.clear(within(dialog).getByRole('textbox'))
+    await user.type(within(dialog).getByRole('textbox'), 'Transferred to another campus')
+    await user.click(within(dialog).getByRole('button', { name: /deactivate account/i }))
+
+    await waitFor(() => expect(api.find('POST', '/api/users/5/deactivate/')).toHaveLength(1))
+    expect(api.find('POST', '/api/users/5/deactivate/')[0].body).toEqual({ reason: 'Transferred to another campus' })
+    expect(api.find('DELETE', '/api/buyer-accounts/5/')).toHaveLength(0)
   })
 })
 
@@ -329,7 +342,7 @@ describe('end user dashboard', () => {
     const nav = screen.getByRole('navigation', { name: 'End user portal navigation' })
     expect(within(nav).getAllByRole('group').map((group) => group.getAttribute('aria-labelledby') && within(group).getAllByRole('button').map((b) => b.textContent.trim()))).toEqual([
       ['Dashboard'],
-      ['Submit a PR', 'Live Status'],
+      ['Submit a PR', 'Live Status', 'Completed PRs'],
       ['My profile'],
     ])
     expect(within(nav).queryByRole('button', { name: 'Help & FAQ' })).not.toBeInTheDocument()
@@ -361,6 +374,29 @@ describe('end user live status records', () => {
 
     await user.click(newest)
     expect(newest).toHaveAttribute('aria-expanded', 'false')
+    expect(document.getElementById(newest.getAttribute('aria-controls'))).not.toBeVisible()
+  })
+
+  it('moves completed Purchase Requests out of Live Status into their own tab', async () => {
+    signIn(buyerUser)
+    installApi({
+      'GET /api/pr/next-number/': { json: { pr_no: '2026-11-001' } },
+      'GET /api/pr/list/': { json: [
+        { ...numberedPr, display_stage: 'rfq_sent', display_status: 'RFQ Sent' },
+        { ...numberedPr, id: 51, pr_no: '2026-09-003', display_stage: 'completed', display_status: 'Completed' },
+      ] },
+    })
+    const { user } = renderAt('/enduser')
+
+    await user.click(screen.getAllByRole('button', { name: /live status/i })[0])
+    expect(await screen.findByRole('button', { name: /2026-11-001/ })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /2026-09-003/ })).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Completed PRs' }))
+    expect(screen.getByRole('heading', { level: 1, name: 'Completed PRs' })).toBeInTheDocument()
+    const done = screen.getByRole('button', { name: /2026-09-003/ })
+    expect(done).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByRole('button', { name: /2026-11-001/ })).not.toBeInTheDocument()
   })
 })
 

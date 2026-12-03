@@ -8,6 +8,8 @@ Each password is the same as the username. Choose the matching role in
 | Admin | `admintest` | `admintest` | `/admin` (BAC Secretariat) |
 | End User | `endusertest` | `endusertest` | `/enduser` |
 | Supplier | `suppliertest` | `suppliertest` | `/supplier` |
+| Supplier | `expiredtest` | `expiredtest` | `/supplier` (Expired Permit Demo Supplies: Mayor's Permit expired, excluded from new RFQs) |
+| Supplier | `expiringtest` | `expiringtest` | `/supplier` (Expiring Soon Demo Trading: Tax Clearance expires within 30 days) |
 
 The supplier account was called `emailtest` before. Running the seed command
 renames an existing `emailtest` account to `suppliertest`, keeping its linked
@@ -26,8 +28,9 @@ sign in as `admintest` and add an address under **My profile**. Use a
 different address from the one eProcure sends from: Gmail files a message an
 account sends to itself under Sent, not the Inbox.
 
-The command is safe to re-run. It only resets these three accounts'
-passwords and reactivates them. If no supplier is linked to `suppliertest`, it
+The command is safe to re-run. It only resets these accounts' passwords and
+reactivates them; the two expiry demo suppliers also get their document dates
+reset (counted from today), so the expired and expiring states hold. If no supplier is linked to `suppliertest`, it
 creates an approved demo supplier with verified documents. It refuses to run
 when `DEBUG` is off.
 

@@ -135,9 +135,10 @@
   gap: 0;
   padding: 0 var(--gutter);
   overflow-x: auto;
-  scrollbar-width: none;
 }
-.index-nav-inner::-webkit-scrollbar { display: none; }
+/* The tab strip only scrolls on narrow screens; a slimmer bar there. */
+.index-nav-inner::-webkit-scrollbar { height: 6px; }
+.index-nav-inner::-webkit-scrollbar-thumb { border-width: 1px; }
 
 .index-group { display: flex; align-items: stretch; gap: 2px; }
 .index-group + .index-group { position: relative; margin-left: var(--s-3); padding-left: var(--s-3); }

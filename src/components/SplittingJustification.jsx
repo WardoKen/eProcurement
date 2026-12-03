@@ -84,7 +84,7 @@ export function SplittingJustificationDialog({ prompt, busy = false, onSubmit, o
       describedBy={bodyId}
       onClose={busy ? undefined : onCancel}
       dismissible={!busy}
-      className="modal-content confirm-dialog splitting-dialog"
+      className="modal-content modal-md confirm-dialog splitting-dialog"
       initialFocusRef={fieldRef}
     >
       <form onSubmit={submit}>

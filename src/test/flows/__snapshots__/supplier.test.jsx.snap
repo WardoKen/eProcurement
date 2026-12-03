@@ -82,5 +82,9 @@ exports[`supplier registration wizard > submits the full registration as multipa
     "other_eligibility",
     "file:omnibus.pdf",
   ],
+  [
+    "document_details",
+    "{"other_eligibility":[{"document_title":"Audited financial statement","valid_until":"2099-06-30"},{"document_title":"Omnibus sworn statement"}],"mayor_permit":{"permit_no":"MP-2026-0142","issuing_lgu":"Cebu City","date_issued":"2026-01-15","valid_until":"2099-12-31"},"business_permit":{"permit_no":"BP-2026-0142","issuing_lgu":"Cebu City","date_issued":"2026-01-15","valid_until":"2099-12-31"},"philgeps_registration":{"registration_no":"PG-551203","valid_until":"2099-12-31"},"bir_registration":{"tin":"123-456-789-000","rdo_code":"081","registered_name":"Acme Supplies, Inc.","date_registered":"2020-03-02"},"tax_clearance":{"reference_no":"TC-88123","date_issued":"2026-01-15","valid_until":"2099-12-31"},"dti_registration":{"registration_no":"DTI-4471","registered_name":"Acme Supplies","date_registered":"2020-03-02","valid_until":"2099-12-31"}}",
+  ],
 ]
 `;

@@ -97,7 +97,10 @@ def changes_since_last_decision(supplier):
     )
     if last_decision:
         rows = rows.filter(changed_at__gt=last_decision.changed_at)
-    return list(rows.filter(changed_by_role='supplier').order_by('changed_at', 'id'))
+    return list(
+        rows.filter(changed_by_role='supplier').exclude(event_type__in=SupplierChangeLog.ACCOUNT_EVENTS)
+        .order_by('changed_at', 'id')
+    )
 
 
 def new_change_summary():
@@ -116,7 +119,9 @@ def new_change_summary():
     )
     saves = {}
     for supplier_id, changed_at in (
-        SupplierChangeLog.objects.filter(changed_by_role='supplier').values_list('supplier_id', 'changed_at')
+        SupplierChangeLog.objects.filter(changed_by_role='supplier')
+        .exclude(event_type__in=SupplierChangeLog.ACCOUNT_EVENTS)
+        .values_list('supplier_id', 'changed_at')
     ):
         decided_at = last_decision.get(supplier_id)
         if decided_at is None or changed_at > decided_at:
@@ -137,11 +142,15 @@ def describe(row, document_label=lambda key: key.replace('_', ' ').title()) -> s
 def serialize(supplier):
     """The supplier's change log, newest first."""
     rows = SupplierChangeLog.objects.filter(supplier=supplier).order_by('-changed_at', '-id')
+    event_labels = dict(SupplierChangeLog.EVENT_CHOICES)
     return [{
         'id': row.id,
         'event_type': row.event_type,
         'field_name': row.field_name,
-        'field_label': SUPPLIER_FIELD_LABELS.get(row.field_name, row.field_name.replace('_', ' ').title()),
+        'field_label': (
+            event_labels.get(row.event_type, row.event_type) if row.event_type in SupplierChangeLog.ACCOUNT_EVENTS
+            else SUPPLIER_FIELD_LABELS.get(row.field_name, row.field_name.replace('_', ' ').title())
+        ),
         'old_value': row.old_value,
         'new_value': row.new_value,
         'note': row.note,

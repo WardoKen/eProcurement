@@ -9,10 +9,12 @@ receives the log, and the log is append-only.
 import json
 
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.db.models import ProtectedError
 from django.test import TestCase
 
 from api.models import Category, Role, Supplier, SupplierChangeLog, User
 from api.tests.test_authorization import _login_as
+from api.tests.document_helpers import details_field
 from api.tests.test_category_grouped_matching import make_eligible_supplier
 
 _PDF_BYTES = b'%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n'
@@ -79,7 +81,7 @@ class SupplierChangeLogTests(TestCase):
         self._as_supplier()
         response = self.client.post(
             f'/api/suppliers/{self.supplier.id}/documents/resubmit/',
-            data={'doc_type': 'mayor_permit', 'file': SimpleUploadedFile('new-permit.pdf', _PDF_BYTES, content_type='application/pdf')},
+            data={'doc_type': 'mayor_permit', 'details': details_field(), 'file': SimpleUploadedFile('new-permit.pdf', _PDF_BYTES, content_type='application/pdf')},
         )
         self.assertEqual(response.status_code, 200)
 
@@ -122,7 +124,7 @@ class SupplierChangeLogTests(TestCase):
         profile = self.client.get(f'/api/suppliers/{self.supplier.id}/profile/').json()
         self.assertNotIn('change_log', profile)
 
-    def test_log_is_append_only_but_goes_with_a_deleted_supplier(self):
+    def test_log_is_append_only_and_outlives_a_deleted_supplier(self):
         self._as_supplier()
         self._patch(contact_person='New Rep')
         row = SupplierChangeLog.objects.get(field_name='contact_person')
@@ -134,8 +136,12 @@ class SupplierChangeLogTests(TestCase):
         with self.assertRaises(PermissionError):
             SupplierChangeLog.objects.all().delete()
 
-        Supplier.objects.filter(id=self.supplier.id).delete()
-        self.assertFalse(SupplierChangeLog.objects.exists())
+        # A supplier is only ever soft-deleted; its history stays.
+        self.supplier.soft_delete(None, 'Duplicate account of another supplier')
+        self.assertTrue(SupplierChangeLog.objects.filter(supplier_id=self.supplier.id).exists())
+        # Even a direct queryset delete is refused while history points at it.
+        with self.assertRaises(ProtectedError):
+            Supplier.all_objects.filter(id=self.supplier.id).delete()
 
 
 class SupplierListNewChangesTests(TestCase):

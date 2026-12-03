@@ -6,7 +6,8 @@ import { History } from 'lucide-react'
 // rows newest first:
 //   { id, event_type, field_name, field_label, old_value, new_value, note,
 //     changed_by, changed_by_role, changed_at }
-// event_type: field_edit | categories_changed | document_resubmitted | status_changed.
+// event_type: field_edit | categories_changed | document_resubmitted | status_changed,
+// or one of ACCOUNT_EVENTS for a supplier the BAC added (history, not changes to review).
 // Rows written by one save share `changed_at`, so they are shown as one entry.
 // Entries after the BAC's most recent decision are marked "New" - that is what
 // the BAC has not reviewed yet.
@@ -26,6 +27,8 @@ const actorLabel = (row) => {
 
 const isBacDecision = (row) => row.event_type === 'status_changed' && row.changed_by_role === 'admin'
 
+const ACCOUNT_EVENTS = new Set(['added_by_bac', 'invitation_sent', 'invitation_accepted'])
+
 // Consecutive rows from one save (same time and actor) form one entry.
 const groupEntries = (rows) => {
   const entries = []
@@ -41,6 +44,14 @@ const groupEntries = (rows) => {
 }
 
 const ChangeLine = ({ row, documentLabel }) => {
+  if (ACCOUNT_EVENTS.has(row.event_type)) {
+    return (
+      <li className="supplier-log-line">
+        <span className="supplier-log-field">{row.field_label}</span>
+        {row.note && <span className="supplier-log-note">{row.note}</span>}
+      </li>
+    )
+  }
   if (row.event_type === 'status_changed') {
     return (
       <li className="supplier-log-line">
@@ -85,7 +96,11 @@ export default function SupplierChangeLog({ rows = [], documentLabel = (key) => 
   const entries = groupEntries(rows)
   // Rows are newest first: everything before the latest BAC decision is new.
   const lastDecisionIndex = rows.findIndex(isBacDecision)
-  const newRowIds = new Set((lastDecisionIndex === -1 ? rows : rows.slice(0, lastDecisionIndex)).map((row) => row.id))
+  const newRowIds = new Set(
+    (lastDecisionIndex === -1 ? rows : rows.slice(0, lastDecisionIndex))
+      .filter((row) => !ACCOUNT_EVENTS.has(row.event_type))
+      .map((row) => row.id),
+  )
   const newCount = entries.filter((entry) => entry.rows.some((row) => newRowIds.has(row.id) && !isBacDecision(row))).length
 
   return (

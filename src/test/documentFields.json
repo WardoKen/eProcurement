@@ -1,0 +1,295 @@
+{
+ "documents": {
+  "mayor_permit": {
+   "label": "Mayor's Permit",
+   "expires": true,
+   "identifier": [
+    "permit_no",
+    "issuing_lgu"
+   ],
+   "fields": [
+    {
+     "key": "permit_no",
+     "label": "Permit no.",
+     "type": "text",
+     "required": true,
+     "hint": ""
+    },
+    {
+     "key": "issuing_lgu",
+     "label": "Issuing LGU",
+     "type": "text",
+     "required": true,
+     "hint": "City or municipality that issued the permit"
+    },
+    {
+     "key": "date_issued",
+     "label": "Date issued",
+     "type": "date",
+     "required": true,
+     "hint": ""
+    },
+    {
+     "key": "valid_until",
+     "label": "Valid until",
+     "type": "date",
+     "required": true,
+     "hint": ""
+    }
+   ]
+  },
+  "business_permit": {
+   "label": "Business Permit",
+   "expires": true,
+   "identifier": [
+    "permit_no",
+    "issuing_lgu"
+   ],
+   "fields": [
+    {
+     "key": "permit_no",
+     "label": "Permit no.",
+     "type": "text",
+     "required": true,
+     "hint": ""
+    },
+    {
+     "key": "issuing_lgu",
+     "label": "Issuing LGU",
+     "type": "text",
+     "required": true,
+     "hint": "City or municipality that issued the permit"
+    },
+    {
+     "key": "date_issued",
+     "label": "Date issued",
+     "type": "date",
+     "required": true,
+     "hint": ""
+    },
+    {
+     "key": "valid_until",
+     "label": "Valid until",
+     "type": "date",
+     "required": true,
+     "hint": ""
+    }
+   ]
+  },
+  "philgeps_registration": {
+   "label": "PhilGEPS Registration",
+   "expires": true,
+   "identifier": [
+    "registration_no"
+   ],
+   "fields": [
+    {
+     "key": "registration_no",
+     "label": "PhilGEPS registration no.",
+     "type": "text",
+     "required": true,
+     "hint": ""
+    },
+    {
+     "key": "valid_until",
+     "label": "Valid until",
+     "type": "date",
+     "required": true,
+     "hint": ""
+    }
+   ]
+  },
+  "bir_registration": {
+   "label": "BIR Registration",
+   "expires": false,
+   "identifier": [
+    "tin"
+   ],
+   "fields": [
+    {
+     "key": "tin",
+     "label": "TIN",
+     "type": "text",
+     "required": true,
+     "hint": ""
+    },
+    {
+     "key": "rdo_code",
+     "label": "RDO code",
+     "type": "text",
+     "required": true,
+     "hint": ""
+    },
+    {
+     "key": "registered_name",
+     "label": "Registered name",
+     "type": "text",
+     "required": true,
+     "hint": ""
+    },
+    {
+     "key": "date_registered",
+     "label": "Date registered",
+     "type": "date",
+     "required": true,
+     "hint": ""
+    }
+   ]
+  },
+  "tax_clearance": {
+   "label": "Tax Clearance",
+   "expires": true,
+   "identifier": [
+    "reference_no"
+   ],
+   "fields": [
+    {
+     "key": "reference_no",
+     "label": "Reference no.",
+     "type": "text",
+     "required": true,
+     "hint": ""
+    },
+    {
+     "key": "date_issued",
+     "label": "Date issued",
+     "type": "date",
+     "required": true,
+     "hint": ""
+    },
+    {
+     "key": "valid_until",
+     "label": "Valid until",
+     "type": "date",
+     "required": true,
+     "hint": ""
+    }
+   ]
+  },
+  "dti_registration": {
+   "label": "DTI Registration",
+   "expires": true,
+   "identifier": [
+    "registration_no"
+   ],
+   "fields": [
+    {
+     "key": "registration_no",
+     "label": "DTI registration no.",
+     "type": "text",
+     "required": true,
+     "hint": ""
+    },
+    {
+     "key": "registered_name",
+     "label": "Registered business name",
+     "type": "text",
+     "required": true,
+     "hint": ""
+    },
+    {
+     "key": "date_registered",
+     "label": "Date registered",
+     "type": "date",
+     "required": true,
+     "hint": ""
+    },
+    {
+     "key": "valid_until",
+     "label": "Valid until",
+     "type": "date",
+     "required": true,
+     "hint": ""
+    }
+   ]
+  },
+  "sec_registration": {
+   "label": "SEC Registration",
+   "expires": false,
+   "identifier": [
+    "registration_no"
+   ],
+   "fields": [
+    {
+     "key": "registration_no",
+     "label": "SEC registration no.",
+     "type": "text",
+     "required": true,
+     "hint": ""
+    },
+    {
+     "key": "registered_name",
+     "label": "Registered name",
+     "type": "text",
+     "required": true,
+     "hint": ""
+    },
+    {
+     "key": "date_registered",
+     "label": "Date registered",
+     "type": "date",
+     "required": true,
+     "hint": ""
+    }
+   ]
+  },
+  "cda_registration": {
+   "label": "CDA Registration",
+   "expires": false,
+   "identifier": [
+    "registration_no"
+   ],
+   "fields": [
+    {
+     "key": "registration_no",
+     "label": "CDA registration no.",
+     "type": "text",
+     "required": true,
+     "hint": ""
+    },
+    {
+     "key": "registered_name",
+     "label": "Registered name",
+     "type": "text",
+     "required": true,
+     "hint": ""
+    },
+    {
+     "key": "date_registered",
+     "label": "Date registered",
+     "type": "date",
+     "required": true,
+     "hint": ""
+    }
+   ]
+  },
+  "other_eligibility": {
+   "label": "Other eligibility document",
+   "expires": true,
+   "identifier": [],
+   "fields": [
+    {
+     "key": "document_title",
+     "label": "Document title",
+     "type": "text",
+     "required": true,
+     "hint": "e.g. ISO 9001 certificate"
+    },
+    {
+     "key": "reference_no",
+     "label": "Reference no.",
+     "type": "text",
+     "required": false,
+     "hint": ""
+    },
+    {
+     "key": "valid_until",
+     "label": "Valid until",
+     "type": "date",
+     "required": false,
+     "hint": ""
+    }
+   ]
+  }
+ }
+}

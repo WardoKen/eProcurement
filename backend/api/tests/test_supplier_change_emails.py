@@ -19,6 +19,7 @@ from django.test import TestCase, override_settings
 
 from api.models import Category, Role, User
 from api.tests.test_authorization import _login_as
+from api.tests.document_helpers import details_field
 from api.tests.test_category_grouped_matching import make_eligible_supplier
 
 _PDF_BYTES = b'%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n'
@@ -89,7 +90,7 @@ class SupplierChangeEmailTests(TestCase):
         self._as_supplier()
         response = self.client.post(
             f'/api/suppliers/{self.supplier.id}/documents/resubmit/',
-            data={'doc_type': 'mayor_permit', 'file': SimpleUploadedFile('permit-2026.pdf', _PDF_BYTES, content_type='application/pdf')},
+            data={'doc_type': 'mayor_permit', 'details': details_field(), 'file': SimpleUploadedFile('permit-2026.pdf', _PDF_BYTES, content_type='application/pdf')},
         )
 
         self.assertTrue(response.json()['review_email_sent'])
@@ -118,7 +119,7 @@ class SupplierChangeEmailTests(TestCase):
         self._as_supplier()
         self.client.post(
             f'/api/suppliers/{self.supplier.id}/documents/resubmit/',
-            data={'doc_type': 'mayor_permit', 'file': SimpleUploadedFile('permit-2026.pdf', _PDF_BYTES, content_type='application/pdf')},
+            data={'doc_type': 'mayor_permit', 'details': details_field(), 'file': SimpleUploadedFile('permit-2026.pdf', _PDF_BYTES, content_type='application/pdf')},
         )
         mail.outbox.clear()
 

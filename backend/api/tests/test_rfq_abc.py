@@ -11,6 +11,7 @@ from django.core import mail
 from django.test import TestCase
 
 from api.models import Category, PurchaseRequest, PurchaseRequestItem, RFQ, Role, Supplier, SupplierCategory, User
+from api.tests.document_helpers import verify_documents
 from api.tests.test_supplier_registration import _login_as
 
 FULL_ABC = '₱53,400.00'
@@ -52,6 +53,7 @@ class RFQAbcTests(TestCase):
             company_name=name, email=f'{name.split()[0].lower()}@example.com', status='Approved',
         )
         SupplierCategory.objects.create(supplier=supplier, category=category)
+        verify_documents(supplier)
         return supplier
 
     def _rfq(self, supplier, category, **extra):

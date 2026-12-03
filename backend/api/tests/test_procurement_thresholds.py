@@ -19,6 +19,7 @@ from django.test import TestCase, override_settings
 from django.utils import timezone
 
 from api.models import RFQ, Category, PurchaseRequest, PurchaseRequestItem, Role, Supplier, SupplierCategory, User
+from api.tests.document_helpers import verify_documents
 from api.tests.test_authorization import _login_as
 
 SVP = 'Small Value Procurement'
@@ -33,6 +34,7 @@ class ProcurementThresholdTests(TestCase):
             company_name='Acme Supplies', contact_person='Rep', email='acme@example.com', status='Approved',
         )
         SupplierCategory.objects.create(supplier=self.supplier, category=self.category)
+        verify_documents(self.supplier)
         role = Role.objects.get_or_create(name='admin')[0]
         self.admin = User.objects.create(username='bac', password_hash='x', role=role)
         _login_as(self.client, 'admin', user=self.admin)

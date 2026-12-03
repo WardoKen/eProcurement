@@ -1,5 +1,5 @@
 from django.urls import path
-from . import views
+from . import audit_views, views
 
 urlpatterns = [
     path('upload/', views.upload_file, name='upload_file'),
@@ -10,6 +10,7 @@ urlpatterns = [
     path('pr/list/', views.pr_list, name='pr_list'),
     path('pr/<int:pr_id>/items/', views.pr_items_view, name='pr_items'),
     path('pr/<int:pr_id>/items/categories/', views.pr_items_assign_categories, name='pr_items_assign_categories'),
+    path('pr/<int:pr_id>/ai-categories/', views.pr_ai_category_suggestions, name='pr_ai_category_suggestions'),
     path('pr/<int:pr_id>/supplier-match/', views.pr_supplier_match, name='pr_supplier_match'),
     path('pr/<int:pr_id>/rfq/', views.admin_rfq, name='admin_rfq'),
     path('pr/<int:pr_id>/manual-rfq/', views.manual_rfq_create, name='manual_rfq_create'),
@@ -22,6 +23,7 @@ urlpatterns = [
     path('pr/<int:pr_id>/edit/', views.pr_update, name='pr_update'),
     path('pr/<int:pr_id>/changes/', views.pr_change_history, name='pr_change_history'),
     path('pr/<int:pr_id>/', views.pr_delete, name='pr_delete'),
+    path('pr/<int:pr_id>/restore/', views.pr_restore, name='pr_restore'),
     path('health/', views.health, name='health'),
     path('roles/', views.get_roles, name='get_roles'),
     path('categories/', views.categories_view, name='categories'),
@@ -29,7 +31,8 @@ urlpatterns = [
     path('pr/<int:pr_id>/posting/', views.pr_posting_view, name='pr_posting'),
     path('register/', views.register, name='register'),
     path('buyer-accounts/', views.buyer_account_list, name='buyer_account_list'),
-    path('buyer-accounts/<int:user_id>/', views.buyer_account_delete, name='buyer_account_delete'),
+    path('users/<int:user_id>/deactivate/', views.user_account_deactivate, name='user_account_deactivate'),
+    path('users/<int:user_id>/reactivate/', views.user_account_reactivate, name='user_account_reactivate'),
     path('buyer-accounts/<int:user_id>/resend-setup/', views.buyer_account_resend_setup, name='buyer_account_resend_setup'),
     path('account/profile/', views.account_profile, name='account_profile'),
     path('account/password/', views.account_change_password, name='account_change_password'),
@@ -38,6 +41,12 @@ urlpatterns = [
     path('forgot-password/', views.forgot_password, name='forgot_password'),
     path('reset-password/', views.reset_password, name='reset_password'),
     path('suppliers/', views.supplier_list_create, name='supplier_list_create'),
+    path('admin/suppliers/encode/', views.admin_supplier_encode, name='admin_supplier_encode'),
+    path('admin/suppliers/import-template/', views.admin_supplier_import_template, name='admin_supplier_import_template'),
+    path('admin/suppliers/import/', views.admin_supplier_import, name='admin_supplier_import'),
+    path('admin/suppliers/<int:supplier_id>/resend-invitation/', views.admin_supplier_resend_invitation, name='admin_supplier_resend_invitation'),
+    path('supplier-invitations/<str:token>/', views.supplier_invitation_detail, name='supplier_invitation_detail'),
+    path('supplier-invitations/<str:token>/accept/', views.supplier_invitation_accept, name='supplier_invitation_accept'),
     path('suppliers/search/', views.suppliers_search, name='suppliers_search'),
     path('admin/dashboard-summary/', views.admin_dashboard_summary, name='admin_dashboard_summary'),
     path('admin/export/suppliers/', views.admin_export_suppliers, name='admin_export_suppliers'),
@@ -52,6 +61,9 @@ urlpatterns = [
     path('suppliers/register', views.supplier_register, name='supplier_register'),
     path('suppliers/<int:supplier_id>/status/', views.supplier_update_status, name='supplier_update_status'),
     path('suppliers/<int:supplier_id>/', views.supplier_delete, name='supplier_delete'),
+    path('suppliers/<int:supplier_id>/restore/', views.supplier_restore, name='supplier_restore'),
+    path('suppliers/<int:supplier_id>/deactivate/', views.supplier_deactivate, name='supplier_deactivate'),
+    path('suppliers/<int:supplier_id>/reactivate/', views.supplier_reactivate, name='supplier_reactivate'),
     # Supplier Portal Endpoints
     path('suppliers/<int:supplier_id>/opportunities/', views.supplier_matching_opportunities, name='supplier_opportunities'),
     path('suppliers/<int:supplier_id>/dashboard/', views.supplier_dashboard_summary, name='supplier_dashboard'),
@@ -62,7 +74,14 @@ urlpatterns = [
     path('rfqs/responses/', views.admin_rfq_responses, name='admin_rfq_responses'),
     path('suppliers/<int:supplier_id>/profile/', views.supplier_profile, name='supplier_profile'),
     path('suppliers/<int:supplier_id>/documents/resubmit/', views.supplier_resubmit_document, name='supplier_resubmit_document'),
+    path('document-fields/', views.document_field_config, name='document_field_config'),
     path('suppliers/<int:supplier_id>/notifications/', views.supplier_notifications, name='supplier_notifications'),
     path('notifications/<int:notification_id>/read/', views.supplier_mark_notification_read, name='mark_notification_read'),
     path('pr/<int:pr_id>/details/', views.purchase_request_details, name='pr_details'),
+    path('rfqs/<int:rfq_id>/', views.rfq_delete, name='rfq_delete'),
+    path('rfqs/<int:rfq_id>/restore/', views.rfq_restore, name='rfq_restore'),
+    path('audit/', audit_views.audit_log_list, name='audit_log_list'),
+    path('audit/export/', audit_views.audit_log_export, name='audit_log_export'),
+    path('audit/verify/', audit_views.audit_log_verify, name='audit_log_verify'),
+    path('audit/history/<str:entity_type>/<int:entity_id>/', audit_views.audit_record_history, name='audit_record_history'),
 ]

@@ -113,3 +113,19 @@ export const supplierRfq = {
     items: [{ id: 100, unit: 'pc', item_description: 'Laptop, 16GB RAM', quantity: 2, category: 'IT Equipment' }],
   },
 }
+
+// The document detail fields, exported from backend/api/document_fields.py
+// (config_payload). Regenerate when that config changes:
+//   python manage.py shell -c "import json; from api.document_fields import config_payload; print(json.dumps({'documents': config_payload()}, indent=1))"
+export { default as documentFieldsResponse } from './documentFields.json'
+
+// Declared details that pass validation. Fixed dates keep the snapshots stable.
+export const sampleDetails = {
+  mayor_permit: { permit_no: 'MP-2026-0142', issuing_lgu: 'Cebu City', date_issued: '2026-01-15', valid_until: '2099-12-31' },
+  business_permit: { permit_no: 'BP-2026-0142', issuing_lgu: 'Cebu City', date_issued: '2026-01-15', valid_until: '2099-12-31' },
+  philgeps_registration: { registration_no: 'PG-551203', valid_until: '2099-12-31' },
+  bir_registration: { tin: '123-456-789-000', rdo_code: '081', registered_name: 'Acme Supplies, Inc.', date_registered: '2020-03-02' },
+  tax_clearance: { reference_no: 'TC-88123', date_issued: '2026-01-15', valid_until: '2099-12-31' },
+  dti_registration: { registration_no: 'DTI-4471', registered_name: 'Acme Supplies', date_registered: '2020-03-02', valid_until: '2099-12-31' },
+  other_eligibility: { document_title: 'Audited financial statement' },
+}

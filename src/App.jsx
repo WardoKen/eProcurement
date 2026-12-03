@@ -42,6 +42,13 @@ import {
   Store,
   UserCog,
   CircleUser,
+  Sparkles,
+  LoaderCircle,
+  ScrollText,
+  History,
+  RotateCcw,
+  UserX,
+  UserCheck,
 } from 'lucide-react'
 import DragDropUpload, {
   SignatureValidationPanel,
@@ -72,6 +79,13 @@ import Modal from './components/ui/Modal'
 import ConfirmDialog from './components/ui/ConfirmDialog'
 import useConfirm from './components/ui/useConfirm'
 import SupplierChangeLog from './components/SupplierChangeLog'
+import { AddSupplierModal, ImportSuppliersModal, SupplierInvitePage } from './components/SupplierOnboarding'
+import { INVITATION_STATUS_META, SUPPLIER_SOURCE_LABELS } from './lib/supplierOnboarding'
+import { AuditTrailPage, ReasonDialog, RecordHistory, RecordHistoryModal } from './components/AuditTrail'
+import {
+  DeclaredDetails, DocumentCheckPanel, DocumentDetailFields, DocumentFlagBadge, DocumentFlagBadges,
+} from './components/DocumentDetails'
+import { complianceRemarkLines, detailProblems, formatValue, unmatchedFields } from './lib/documentDetails'
 import BacNotificationSettings from './components/BacNotificationSettings'
 import AccountProfile from './components/AccountProfile'
 import PRPosting from './components/PRPosting'
@@ -736,6 +750,7 @@ const Login = () => {
   const toast = useToast()
   const resetSucceeded = searchParams.get('reset') === 'success'
   const setupSucceeded = searchParams.get('reset') === 'setup'
+  const inviteAccepted = searchParams.get('invite') === 'accepted'
   const roleLabels = { admin: 'Admin', buyer: 'End User', supplier: 'Supplier' }
 
   const handleSubmit = async (e) => {
@@ -853,6 +868,11 @@ const Login = () => {
           {setupSucceeded && (
             <div className="alert alert-success" role="status">
               Your password is set. Log in with your username and new password.
+            </div>
+          )}
+          {inviteAccepted && (
+            <div className="alert alert-success" role="status">
+              Your supplier account is ready. Sign in, then complete your Company Profile and upload your documents for BAC verification.
             </div>
           )}
           {formError && (
@@ -1342,6 +1362,11 @@ const AssignCategories = ({ prId, apiBase, onComplete, onBack }) => {
   const [saving, setSaving] = React.useState(false)
   const [error, setError] = React.useState('')
   const [touched, setTouched] = React.useState(false)
+  // AI-suggested categories by item id ({category, confidence, reason}),
+  // shown beside each dropdown. Nothing is applied until the BAC picks one.
+  const [aiSuggestions, setAiSuggestions] = React.useState({})
+  // 'idle' | 'loading' | 'ready' | 'unavailable'
+  const [aiStatus, setAiStatus] = React.useState('idle')
 
   // The parent keys this component by prId, so a new PR remounts it with
   // fresh loading/error state instead of resetting them here.
@@ -1361,8 +1386,28 @@ const AssignCategories = ({ prId, apiBase, onComplete, onBack }) => {
         }
         setAssignments(init)
         setLoading(false)
+        if (itms.length > 0) loadAiSuggestions(cats)
       })
       .catch((err) => { setError(err.message || 'Failed to load data'); setLoading(false) })
+
+    // Suggestions load on their own after the items; the table is usable
+    // meanwhile, and a failure only means no suggestions are shown.
+    function loadAiSuggestions(cats) {
+      setAiStatus('loading')
+      const known = new Set(cats.map((cat) => cat.name))
+      apiFetch(`${apiBase}/api/pr/${prId}/ai-categories/`)
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data) => {
+          if (!data?.available) { setAiStatus('unavailable'); return }
+          const valid = {}
+          for (const [itemId, suggestion] of Object.entries(data.suggestions || {})) {
+            if (suggestion && known.has(suggestion.category)) valid[itemId] = suggestion
+          }
+          setAiSuggestions(valid)
+          setAiStatus('ready')
+        })
+        .catch(() => setAiStatus('unavailable'))
+    }
   }, [prId, apiBase])
 
   const categoryNames = React.useMemo(
@@ -1371,6 +1416,14 @@ const AssignCategories = ({ prId, apiBase, onComplete, onBack }) => {
   )
   const allAssigned = items.length > 0 && items.every((item) => assignments[item.id])
   const unassignedCount = items.filter((item) => !assignments[item.id]).length
+
+  function chooseCategory(itemId, name) {
+    setAssignments((prev) => ({ ...prev, [itemId]: name }))
+  }
+
+  // The suggestion column shows while suggestions load and once they arrive;
+  // when the AI is unavailable the notice above the table says so instead.
+  const showAiColumn = aiStatus === 'loading' || aiStatus === 'ready'
 
   async function handleSave() {
     setTouched(true)
@@ -1409,13 +1462,22 @@ const AssignCategories = ({ prId, apiBase, onComplete, onBack }) => {
 
       <div className="supplier-header" style={{ marginTop: 20 }}>
         <h1>Assign Categories</h1>
-        <p>Assign a category to each item in Purchase Request <strong>#{prId}</strong>, then click Save.</p>
+        <p>
+          Assign a category to each item in Purchase Request <strong>#{prId}</strong>, then click Save.
+          {showAiColumn && ' An AI-suggested category appears beside each item; click it to use it.'}
+        </p>
       </div>
 
       {error && <div className="alert alert-error" style={{ marginBottom: 14 }}>{error}</div>}
       {touched && !allAssigned && (
         <div className="alert alert-warning" role="alert" style={{ marginBottom: 14 }}>
           {unassignedCount} item{unassignedCount !== 1 ? 's' : ''} still need a category before you can continue.
+        </div>
+      )}
+
+      {aiStatus === 'unavailable' && (
+        <div className="alert alert-info" role="status" style={{ marginBottom: 14 }}>
+          AI suggestions are unavailable right now. Please assign categories manually.
         </div>
       )}
 
@@ -1429,12 +1491,15 @@ const AssignCategories = ({ prId, apiBase, onComplete, onBack }) => {
               <th>Qty</th>
               <th>Unit Cost</th>
               <th style={{ minWidth: 220 }}>Final Category</th>
+              {showAiColumn && <th style={{ minWidth: 220 }}>AI Suggestion</th>}
             </tr>
           </thead>
           <tbody>
             {items.map((item, idx) => {
               const assigned = assignments[item.id] || ''
               const missing = touched && !assigned
+              const ai = aiSuggestions[item.id]
+              const aiApplied = Boolean(ai) && assigned === ai.category
               return (
                 <tr key={item.id} className={`cat-assign-row${missing ? ' cat-row-missing' : ''}`}>
                   <td>{idx + 1}</td>
@@ -1446,12 +1511,41 @@ const AssignCategories = ({ prId, apiBase, onComplete, onBack }) => {
                       id={`cat-select-${item.id}`}
                       ariaLabel={`Category for item ${idx + 1}`}
                       value={assigned}
-                      onChange={(name) => setAssignments((prev) => ({ ...prev, [item.id]: name }))}
+                      onChange={(name) => chooseCategory(item.id, name)}
                       options={categoryNames}
                       placeholder="Search category…"
                       invalid={missing}
                     />
                   </td>
+                  {showAiColumn && (
+                    <td className="cat-ai-cell">
+                      {aiStatus === 'loading' && (
+                        <span className="cat-ai-pending">
+                          <LoaderCircle size={13} className="spin" aria-hidden="true" />
+                          Suggesting…
+                        </span>
+                      )}
+                      {aiStatus === 'ready' && !ai && <span className="cat-ai-pending">No suggestion</span>}
+                      {ai && (
+                        <>
+                          <button
+                            type="button"
+                            className={`cat-ai-chip${aiApplied ? ' is-applied' : ''}`}
+                            onClick={() => chooseCategory(item.id, ai.category)}
+                            disabled={aiApplied}
+                            aria-label={aiApplied
+                              ? `Item ${idx + 1} uses the suggested category ${ai.category}`
+                              : `Use suggested category ${ai.category} for item ${idx + 1}`}
+                          >
+                            {aiApplied ? <Check size={13} aria-hidden="true" /> : <Sparkles size={13} aria-hidden="true" />}
+                            <span className="cat-ai-chip-name">{ai.category}</span>
+                            <span className={`cat-ai-confidence is-${ai.confidence}`}>{ai.confidence}</span>
+                          </button>
+                          {ai.reason && <p className="cat-ai-reason">{ai.reason}</p>}
+                        </>
+                      )}
+                    </td>
+                  )}
                 </tr>
               )
             })}
@@ -1505,9 +1599,34 @@ const RFQPreparation = ({ prId, apiBase, supplier, prDetails, onBack }) => {
   const [previewUrl, setPreviewUrl] = React.useState('')
   const [confirmDialog, confirm] = useConfirm()
   const toast = useToast()
+  // Only a draft (never sent) RFQ can be deleted, with a reason; it is kept and can be restored.
+  const [draftDeleteOpen, setDraftDeleteOpen] = React.useState(false)
+  const [draftDeleteBusy, setDraftDeleteBusy] = React.useState(false)
+  const [draftDeleteError, setDraftDeleteError] = React.useState('')
   const rfqApiBase = apiBase.replace(/\/$/, '')
   const busy = Boolean(pendingAction)
   const isSent = rfq?.status === 'sent'
+
+  const deleteDraft = async (reason) => {
+    setDraftDeleteBusy(true)
+    setDraftDeleteError('')
+    try {
+      const res = await apiFetch(`${rfqApiBase}/api/rfqs/${rfq.id}/`, {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ reason }),
+      })
+      const payload = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(payload?.message || 'The draft RFQ could not be deleted.')
+      setDraftDeleteOpen(false)
+      toast.success(`Draft RFQ for ${supplier.company_name} deleted.`)
+      onBack()
+    } catch (deleteError) {
+      setDraftDeleteError(deleteError?.message || 'The draft RFQ could not be deleted.')
+    } finally {
+      setDraftDeleteBusy(false)
+    }
+  }
   const isManualSelection = (rfq?.selection_type || supplier.selection_type) === 'manual_bac'
   // The procurement category group this RFQ serves, and the exact PR items in it.
   const groupCategory = supplier.matched_category || rfq?.category || ''
@@ -1815,7 +1934,26 @@ const RFQPreparation = ({ prId, apiBase, supplier, prDetails, onBack }) => {
             <button type="button" className="btn-primary" onClick={() => persistRfq('send')} disabled={busy || !rfq || !canPrepare || !supplier.email} title={!rfq ? 'Save the RFQ first' : undefined}>{pendingAction === 'send' ? 'Sending...' : 'Send RFQ to Supplier'}</button>
           </>
         )}
+        {rfq?.id && rfq.status === 'draft' && !rfq.rfq_no && (
+          <button type="button" className="btn btn-danger" onClick={() => { setDraftDeleteError(''); setDraftDeleteOpen(true) }} disabled={busy}>
+            <Trash2 size={16} aria-hidden="true" /> Delete draft
+          </button>
+        )}
       </div>
+      {draftDeleteOpen && (
+        <ReasonDialog
+          title="Delete draft RFQ"
+          tone="danger"
+          confirmLabel="Delete draft"
+          busy={draftDeleteBusy}
+          error={draftDeleteError}
+          consequence="The draft was never sent, so no supplier has it. It is hidden, not erased, and the deletion is recorded in the audit trail."
+          onConfirm={deleteDraft}
+          onCancel={() => setDraftDeleteOpen(false)}
+        >
+          <p>Delete the draft RFQ for <strong>{supplier.company_name}</strong>{groupCategory ? ` (${groupCategory})` : ''}?</p>
+        </ReasonDialog>
+      )}
       {!isSent && !rfq && (
         <p className="helper-text">Save the RFQ to enable sending it to the supplier.</p>
       )}
@@ -1944,6 +2082,11 @@ const ProcurementGroup = ({ group, expanded, onToggle, apiBase, issuedFor, onSel
                       {s.contact_person && <div><strong>Contact:</strong> {s.contact_person}</div>}
                       {s.email && <div><strong>Email:</strong> {s.email}</div>}
                       <div><strong>Compliance:</strong> <span className="status-badge tone-success">{s.compliance_status || 'Eligible'} ({s.compliance_percentage ?? 100}%)</span></div>
+                      {(s.document_flags || []).length > 0 && (
+                        <ul className="match-doc-flags">
+                          {s.document_flags.map((flag) => <li key={`${flag.document_id}-${flag.code}`}><DocumentFlagBadge code={flag.code} /> {flag.message}</li>)}
+                        </ul>
+                      )}
                     </div>
                     <div className="supplier-match-foot">
                       {status ? (
@@ -1971,6 +2114,21 @@ const ProcurementGroup = ({ group, expanded, onToggle, apiBase, issuedFor, onSel
                 )
               })}
             </div>
+          )}
+
+          {(group.excluded_suppliers || []).length > 0 && (
+            <details className="match-excluded">
+              <summary>Excluded suppliers ({group.excluded_suppliers.length})</summary>
+              <p className="helper-text">Approved suppliers of this category that cannot receive a new RFQ until their documents are in order.</p>
+              <ul>
+                {group.excluded_suppliers.map((supplier) => (
+                  <li key={supplier.id}>
+                    <strong>{supplier.company_name}</strong>
+                    <span>{supplier.reasons.join('; ')}</span>
+                  </li>
+                ))}
+              </ul>
+            </details>
           )}
 
           <div className="match-section-divider" />
@@ -2451,7 +2609,7 @@ const rfqMgmtFormatDateTime = (value) => (value ? new Date(value).toLocaleString
 const RFQDocumentViewerModal = ({ viewer, onClose }) => {
   if (!viewer) return null
   return (
-    <Modal labelledBy="rfq-viewer-title" overlayClassName="supplier-preview-overlay" className="supplier-preview-modal" onClose={onClose}>
+    <Modal labelledBy="rfq-viewer-title" overlayClassName="supplier-preview-overlay" className="supplier-preview-modal modal-lg" onClose={onClose}>
       <div className="supplier-preview-header">
         <h3 className="supplier-panel-title" id="rfq-viewer-title">{viewer.title}</h3>
         <div className="rfq-mgmt-row-actions">
@@ -3092,6 +3250,7 @@ const ADMIN_TAB_LABELS = {
   'buyer-accounts': 'End user accounts',
   'pr-numbering-settings': 'PR numbering',
   'pr-notification-settings': 'Email notifications',
+  'audit-trail': 'Audit Trail',
   profile: 'My profile',
 }
 
@@ -3128,6 +3287,15 @@ const Admin = () => {
   const [prSavingId, setPrSavingId] = React.useState(null)
   const [prDeletingId, setPrDeletingId] = React.useState(null)
   const [prDeleteConfirmId, setPrDeleteConfirmId] = React.useState(null)
+  const [prDeleteError, setPrDeleteError] = React.useState('')
+  // "Show deleted": soft-deleted PRs live in their own list, so the dashboard,
+  // matching and every other screen only ever see current PRs.
+  const [prShowDeleted, setPrShowDeleted] = React.useState(false)
+  const [deletedPrRecords, setDeletedPrRecords] = React.useState([])
+  const [prRestoreTarget, setPrRestoreTarget] = React.useState(null)
+  const [prRestoreBusy, setPrRestoreBusy] = React.useState(false)
+  const [prRestoreError, setPrRestoreError] = React.useState('')
+  const [prHistory, setPrHistory] = React.useState(null)
   const [viewingPr, setViewingPr] = React.useState(null)
   const [prStatusFilter, setPrStatusFilter] = React.useState('all')
   const [prDateRange, setPrDateRange] = React.useState(EMPTY_DATE_RANGE)
@@ -3193,6 +3361,11 @@ const Admin = () => {
   const [supplierError, setSupplierError] = React.useState('')
   const [supplierActioningId, setSupplierActioningId] = React.useState(null)
   const [supplierStatusFilter, setSupplierStatusFilter] = React.useState('all')
+  const [supplierSourceFilter, setSupplierSourceFilter] = React.useState('all')
+  // Suppliers the BAC adds itself (one at a time or by CSV) and their invitations.
+  const [addSupplierOpen, setAddSupplierOpen] = React.useState(false)
+  const [importSuppliersOpen, setImportSuppliersOpen] = React.useState(false)
+  const [resendingInvitationId, setResendingInvitationId] = React.useState(null)
   const [supplierDateRange, setSupplierDateRange] = React.useState(EMPTY_DATE_RANGE)
   const [supplierDetails, setSupplierDetails] = React.useState({})
   const [selectedSupplierId, setSelectedSupplierId] = React.useState(null)
@@ -3203,7 +3376,19 @@ const Admin = () => {
   const [reviewAction, setReviewAction] = React.useState(null)
   const [supplierDeleteConfirm, setSupplierDeleteConfirm] = React.useState(null)
   const [supplierDeletingId, setSupplierDeletingId] = React.useState(null)
+  const [supplierDeleteError, setSupplierDeleteError] = React.useState('')
+  // "Show deleted": soft-deleted suppliers are kept in their own list, so the
+  // dashboard and every other screen only ever see current suppliers.
+  const [supplierShowDeleted, setSupplierShowDeleted] = React.useState(false)
+  const [deletedSuppliers, setDeletedSuppliers] = React.useState([])
+  // { supplier, mode: 'deactivate' | 'reactivate' | 'restore' } while its reason dialog is open.
+  const [supplierStatusAction, setSupplierStatusAction] = React.useState(null)
+  const [supplierStatusBusy, setSupplierStatusBusy] = React.useState(false)
+  const [supplierStatusError, setSupplierStatusError] = React.useState('')
+  const [supplierHistory, setSupplierHistory] = React.useState(null)
   const [documentStatusDrafts, setDocumentStatusDrafts] = React.useState({})
+  // The BAC's unsaved field checks per document: { [id]: { field_checks, valid_until } }.
+  const [documentReviewDrafts, setDocumentReviewDrafts] = React.useState({})
   const [previewDoc, setPreviewDoc] = React.useState(null)
   const [previewVisible, setPreviewVisible] = React.useState(false)
   const [navCollapsed, setNavCollapsed] = React.useState(false)
@@ -3215,7 +3400,10 @@ const Admin = () => {
   const [buyerAccountsLoading, setBuyerAccountsLoading] = React.useState(false)
   const [buyerAccountActionId, setBuyerAccountActionId] = React.useState(null)
   const [resendingSetupId, setResendingSetupId] = React.useState(null)
-  const [buyerDeleteConfirm, setBuyerDeleteConfirm] = React.useState(null)
+  // { account, mode: 'deactivate' | 'reactivate' } while the reason dialog is open.
+  const [buyerStatusAction, setBuyerStatusAction] = React.useState(null)
+  const [buyerStatusError, setBuyerStatusError] = React.useState('')
+  const [buyerHistoryAccount, setBuyerHistoryAccount] = React.useState(null)
   const apiBaseUrl = import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000'
   // Change history for the PR open in the review modal (BAC edits vs. the
   // original upload). Loaded in every status, including locked/numbered PRs.
@@ -3322,21 +3510,25 @@ const Admin = () => {
     }
   }
 
-  const handleDeleteBuyerAccount = async (account) => {
+  // Accounts are never deleted: deactivate (and reactivate) with a reason.
+  const handleBuyerAccountStatus = async (account, mode, reason) => {
     setBuyerAccountActionId(account.id)
-    setBuyerAccountError('')
+    setBuyerStatusError('')
     try {
-      const response = await apiFetch(`${apiBaseUrl.replace(/\/$/, '')}/api/buyer-accounts/${account.id}/`, {
-        method: 'DELETE',
+      const response = await apiFetch(`${apiBaseUrl.replace(/\/$/, '')}/api/users/${account.id}/${mode}/`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ reason }),
       })
-      if (!response.ok) {
-        const result = await response.json().catch(() => ({}))
-        throw new Error(result.message || 'Unable to delete End User account.')
-      }
-      setBuyerAccounts((current) => current.filter((item) => item.id !== account.id))
-      setBuyerDeleteConfirm(null)
+      const result = await response.json().catch(() => ({}))
+      if (!response.ok) throw new Error(result.message || `Unable to ${mode} the account.`)
+      setBuyerAccounts((current) => current.map((item) => (item.id === account.id ? { ...item, ...result, id: item.id } : item)))
+      setBuyerStatusAction(null)
+      toast.success(mode === 'deactivate'
+        ? `${account.username} is deactivated and can no longer sign in.`
+        : `${account.username} is active again.`)
     } catch (error) {
-      setBuyerAccountError(error?.message || 'Unable to delete End User account.')
+      setBuyerStatusError(error?.message || `Unable to ${mode} the account.`)
     } finally {
       setBuyerAccountActionId(null)
     }
@@ -3505,6 +3697,7 @@ const Admin = () => {
     setSelectedSupplierId(supplier.id)
     setReviewRemarks(supplier.review_remarks || '')
     setDocumentStatusDrafts({})
+    setDocumentReviewDrafts({})
 
     // Show the cached copy at once, but always refetch: the supplier may have
     // edited their profile since it was cached, and the change log must be
@@ -3570,6 +3763,7 @@ const Admin = () => {
           status: nextStatus,
           remarks: trimmedRemarks,
           document_statuses: documentStatusDrafts,
+          document_reviews: documentReviewDrafts,
         }),
       })
       if (!res.ok) {
@@ -3584,6 +3778,7 @@ const Admin = () => {
       setSupplierDetails((prev) => (prev[supplierId] ? { ...prev, [supplierId]: { ...prev[supplierId], status: nextStatus, review_remarks: nextReviewRemarks, documents: mergeDocumentStatuses(prev[supplierId].documents, payload?.documents) } } : prev))
       setReviewRemarks(nextReviewRemarks)
       setDocumentStatusDrafts({})
+      setDocumentReviewDrafts({})
       setSupplierError('')
       setReviewAction(null)
       refreshSupplierReview(supplierId)
@@ -3618,6 +3813,7 @@ const Admin = () => {
           status: currentStatus,
           remarks: reviewRemarks.trim(),
           document_statuses: documentStatusDrafts,
+          document_reviews: documentReviewDrafts,
         }),
       })
       const payload = await res.json().catch(() => null)
@@ -3627,7 +3823,9 @@ const Admin = () => {
       setSelectedSupplierDetails((prev) => prev && prev.id === supplierId ? { ...prev, documents: mergeDocumentStatuses(prev.documents, payload?.documents) } : prev)
       setSupplierDetails((prev) => (prev[supplierId] ? { ...prev, [supplierId]: { ...prev[supplierId], documents: mergeDocumentStatuses(prev[supplierId].documents, payload?.documents) } } : prev))
       setDocumentStatusDrafts({})
+      setDocumentReviewDrafts({})
       setSupplierError('')
+      refreshSupplierReview(supplierId)
     } catch (error) {
       console.error(error)
       setSupplierError(error?.message || 'Failed to apply document changes')
@@ -3645,26 +3843,148 @@ const Admin = () => {
 
   const handleApprove = (supplierId) => openReviewAction(supplierId, 'Approved', 'approve')
   const handleReject = (supplierId) => openReviewAction(supplierId, 'Rejected', 'reject')
-  const handleRequestCompliance = (supplierId) => openReviewAction(supplierId, 'For Compliance', 'request additional documents')
+  // The remarks start from the fields the BAC marked "Doesn't match"; the BAC
+  // can edit them before sending.
+  const handleRequestCompliance = (supplierId) => {
+    openReviewAction(supplierId, 'For Compliance', 'request additional documents')
+    const lines = complianceRemarkLines(selectedSupplierDetails?.documents || [], documentReviewDrafts, selectedSupplierDetails?.document_fields)
+    if (lines.length) setReviewRemarks(lines.join('\n'))
+  }
+
+  const updateDocumentReview = (documentId, draft) => {
+    setDocumentReviewDrafts((current) => ({ ...current, [documentId]: draft }))
+  }
+
+  // Verify only when every declared field is marked Match (the server checks too).
+  const documentVerifyBlocker = (document) => {
+    const spec = selectedSupplierDetails?.document_fields?.[document.doc_type]
+    const unmatched = unmatchedFields(spec, document, documentReviewDrafts[document.id])
+    return unmatched.length ? `Mark every detail as Match first: ${unmatched.map((field) => field.label).join(', ')}.` : ''
+  }
+
+  const handleSupplierAdded = (result) => {
+    setAddSupplierOpen(false)
+    if (result.invitation_sent) toast.success(`${result.company_name} added. An invitation was emailed to ${result.email}.`)
+    else toast.error(`${result.company_name} added, but the invitation email could not be sent. Use “Resend invitation” to try again.`)
+    loadSupplierRegistrations()
+  }
+
+  const handleSuppliersImported = (result) => {
+    if (result.created > 0) loadSupplierRegistrations()
+  }
+
+  const handleResendInvitation = async (supplier) => {
+    const confirmed = await confirm({
+      title: `Resend the invitation to ${supplier.company_name}?`,
+      consequence: `A new invitation link is emailed to ${supplier.email}. The link in any earlier invitation stops working.`,
+      confirmLabel: 'Resend invitation',
+    })
+    if (!confirmed) return
+    setResendingInvitationId(supplier.id)
+    try {
+      const response = await apiFetch(`${apiBaseUrl.replace(/\/$/, '')}/api/admin/suppliers/${supplier.id}/resend-invitation/`, { method: 'POST' })
+      const result = await response.json().catch(() => ({}))
+      if (!response.ok) throw new Error(result.message || 'The invitation could not be resent.')
+      if (result.invitation_sent) toast.success(`A new invitation was emailed to ${result.email}.`)
+      else toast.error(`The invitation email to ${result.email} could not be sent. Please try again later.`)
+      setSupplierRegistrations((current) => current.map((item) => (
+        item.id === supplier.id ? { ...item, invitation: result.invitation || item.invitation } : item
+      )))
+    } catch (error) {
+      toast.error(error?.message || 'The invitation could not be resent.')
+    } finally {
+      setResendingInvitationId(null)
+    }
+  }
 
   const requestSupplierDelete = (supplierId) => {
     const supplier = supplierRegistrations.find((item) => item.id === supplierId)
       || (selectedSupplierDetails?.id === supplierId ? selectedSupplierDetails : null)
     setSupplierError('')
+    setSupplierDeleteError('')
     setSupplierDeleteConfirm({ id: supplierId, companyName: supplier?.company_name || 'this supplier' })
   }
 
-  const handleDeleteSupplier = async (supplierId) => {
+  const loadDeletedSuppliers = React.useCallback(async () => {
+    try {
+      const res = await apiFetch(`${apiBaseUrl.replace(/\/$/, '')}/api/suppliers/?show_deleted=1`)
+      if (!res.ok) throw new Error('Failed to load deleted suppliers')
+      const data = await res.json()
+      setDeletedSuppliers(Array.isArray(data) ? data.filter((item) => item.is_deleted) : [])
+    } catch (error) {
+      setSupplierError(error?.message || 'Failed to load deleted suppliers')
+    }
+  }, [apiBaseUrl])
+
+  React.useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (currentTab === 'suppliers' && supplierShowDeleted) loadDeletedSuppliers()
+  }, [currentTab, supplierShowDeleted, loadDeletedSuppliers])
+
+  const supplierRows = React.useMemo(
+    () => (supplierShowDeleted ? [...supplierRegistrations, ...deletedSuppliers] : supplierRegistrations),
+    [supplierShowDeleted, supplierRegistrations, deletedSuppliers],
+  )
+
+  // Restore, deactivate and reactivate share one reason dialog.
+  const handleSupplierStatusAction = async (supplier, mode, reason) => {
+    setSupplierStatusBusy(true)
+    setSupplierStatusError('')
+    try {
+      const res = await apiFetch(`${apiBaseUrl.replace(/\/$/, '')}/api/suppliers/${supplier.id}/${mode}/`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ reason }),
+      })
+      const payload = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(payload?.message || `Could not ${mode} the supplier.`)
+      const name = supplier.company_name || 'The supplier'
+      if (mode === 'restore') {
+        setDeletedSuppliers((prev) => prev.filter((item) => item.id !== supplier.id))
+        loadSupplierRegistrations()
+        toast.success(`${name} is restored.`)
+      } else {
+        const changes = {
+          is_active: payload.is_active,
+          deactivated_at: payload.deactivated_at,
+          deactivated_by: payload.deactivated_by,
+          deactivation_reason: payload.deactivation_reason,
+        }
+        setSupplierRegistrations((prev) => prev.map((item) => (item.id === supplier.id ? { ...item, ...changes } : item)))
+        setSelectedSupplierDetails((prev) => (prev?.id === supplier.id ? { ...prev, ...changes } : prev))
+        toast.success(mode === 'deactivate'
+          ? `${name} is deactivated: no sign-in, matching or RFQs until reactivated.`
+          : `${name} is active again.`)
+      }
+      setSupplierStatusAction(null)
+    } catch (error) {
+      setSupplierStatusError(error?.message || `Could not ${mode} the supplier.`)
+    } finally {
+      setSupplierStatusBusy(false)
+    }
+  }
+
+  const handleDeleteSupplier = async (supplierId, reason) => {
     setSupplierDeletingId(supplierId)
-    setSupplierError('')
+    setSupplierDeleteError('')
     try {
       const res = await apiFetch(`${apiBaseUrl.replace(/\/$/, '')}/api/suppliers/${supplierId}/`, {
         method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ reason }),
       })
       if (!res.ok) {
         const payload = await res.json().catch(() => null)
         throw new Error(payload?.message || 'Failed to delete supplier account')
       }
+      const removed = supplierRegistrations.find((item) => item.id === supplierId)
+      if (removed) {
+        setDeletedSuppliers((prev) => [...prev, {
+          ...removed, is_deleted: true, delete_reason: reason, deleted_at: new Date().toISOString(),
+          deleted_by: accountUser?.username || '', needs_attention: false,
+        }])
+      }
+      toast.success(`${removed?.company_name || 'The supplier'} is deleted. Turn on "Show deleted" to see or restore it.`)
       setSupplierRegistrations((prev) => prev.filter((item) => item.id !== supplierId))
       setSupplierDetails((prev) => {
         if (!prev[supplierId]) return prev
@@ -3678,14 +3998,13 @@ const Admin = () => {
       }
       setSupplierDeleteConfirm(null)
     } catch (error) {
-      console.error(error)
-      setSupplierError(error?.message || 'Failed to delete supplier account')
+      setSupplierDeleteError(error?.message || 'Failed to delete supplier account')
     } finally {
       setSupplierDeletingId(null)
     }
   }
 
-  const supplierTable = useTableControls(supplierRegistrations, {
+  const supplierTable = useTableControls(supplierRows, {
     search: (supplier) => [
       supplier.company_name,
       supplier.contact_person,
@@ -3695,6 +4014,7 @@ const Admin = () => {
     ],
     filter: (supplier) => (
       (supplierStatusFilter === 'all' || (supplier.status || 'Pending Review') === supplierStatusFilter)
+      && (supplierSourceFilter === 'all' || (supplier.source || 'self_registered') === supplierSourceFilter)
       && withinDateRange(supplier.created_at, supplierDateRange.from, supplierDateRange.to)
     ),
     sorters: {
@@ -3863,29 +4183,78 @@ const Admin = () => {
     }
   }
 
-  const handlePrDelete = async (prId) => {
+  const handlePrDelete = async (prId, reason) => {
     setPrDeletingId(prId)
-    setPrError('')
+    setPrDeleteError('')
     try {
       const res = await apiFetch(`${apiBaseUrl.replace(/\/$/, '')}/api/pr/${prId}/`, {
         method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ reason }),
       })
       if (!res.ok) {
         const payload = await res.json().catch(() => null)
         throw new Error(payload?.message || 'Failed to delete PR')
       }
+      const removed = prRecords.find((row) => row.id === prId)
+      if (removed) {
+        setDeletedPrRecords((prev) => [...prev, {
+          ...removed, is_deleted: true, delete_reason: reason, deleted_at: new Date().toISOString(),
+          deleted_by: accountUser?.username || '',
+        }])
+      }
       setPrRecords((prev) => prev.filter((row) => row.id !== prId))
       setPrDeleteConfirmId(null)
-      toast.success('Purchase Request deleted.')
+      toast.success('Purchase Request deleted. Turn on "Show deleted" to see or restore it.')
     } catch (error) {
-      console.error(error)
-      setPrError(error?.message || 'Failed to delete PR')
+      setPrDeleteError(error?.message || 'Failed to delete PR')
     } finally {
       setPrDeletingId(null)
     }
   }
 
-  const requestPrDelete = (prId) => setPrDeleteConfirmId(prId)
+  const requestPrDelete = (prId) => {
+    setPrDeleteError('')
+    setPrDeleteConfirmId(prId)
+  }
+
+  const loadDeletedPrs = React.useCallback(async () => {
+    try {
+      const res = await apiFetch(`${apiBaseUrl.replace(/\/$/, '')}/api/pr/list/?show_deleted=1`)
+      if (!res.ok) throw new Error('Failed to load deleted Purchase Requests')
+      const data = await res.json()
+      setDeletedPrRecords(Array.isArray(data) ? data.filter((row) => row.is_deleted) : [])
+    } catch (error) {
+      setPrError(error?.message || 'Failed to load deleted Purchase Requests')
+    }
+  }, [apiBaseUrl])
+
+  React.useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (currentTab === 'pr-monitoring' && prShowDeleted) loadDeletedPrs()
+  }, [currentTab, prShowDeleted, loadDeletedPrs])
+
+  const handlePrRestore = async (pr, reason) => {
+    setPrRestoreBusy(true)
+    setPrRestoreError('')
+    try {
+      const res = await apiFetch(`${apiBaseUrl.replace(/\/$/, '')}/api/pr/${pr.id}/restore/`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ reason }),
+      })
+      const payload = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(payload?.message || 'Could not restore the Purchase Request.')
+      setDeletedPrRecords((prev) => prev.filter((row) => row.id !== pr.id))
+      setPrRestoreTarget(null)
+      loadPrRecords()
+      toast.success(`${pr.pr_no || `PR #${pr.id}`} is restored.`)
+    } catch (error) {
+      setPrRestoreError(error?.message || 'Could not restore the Purchase Request.')
+    } finally {
+      setPrRestoreBusy(false)
+    }
+  }
 
   const prStatusMeta = {
     uploaded: { label: 'Submitted', className: 'tone-neutral' },
@@ -4127,7 +4496,8 @@ const Admin = () => {
 
   const unnumberedPrRecords = prRecords.filter((pr) => !pr.pr_no?.trim())
   const numberedPrRecords = prRecords.filter((pr) => pr.pr_no?.trim())
-  const prMonitorTable = useTableControls(numberedPrRecords, {
+  const prMonitorRows = prShowDeleted ? [...numberedPrRecords, ...deletedPrRecords] : numberedPrRecords
+  const prMonitorTable = useTableControls(prMonitorRows, {
     search: (pr) => [pr.pr_no, pr.entity_name, pr.office_section, pr.category],
     filter: (pr) => (
       (prStatusFilter === 'all' || pr.status === prStatusFilter)
@@ -4157,6 +4527,7 @@ const Admin = () => {
   }
   const supplierFilterQuery = () => exportQuery({
     status: supplierStatusFilter,
+    source: supplierSourceFilter,
     search: supplierTable.query,
     date_from: supplierDateRange.from,
     date_to: supplierDateRange.to,
@@ -4245,10 +4616,12 @@ const Admin = () => {
   const completedCount = positions.filter((entry) => entry.position.index >= PIPELINE_STATION_KEYS.length).length
   const rejectedCount = positions.filter((entry) => entry.position.stopped).length
   const readyToPost = stationCounts[1]
+  const expiringDocuments = dashboardStats?.expiring_documents || { documents: [], expiring_count: 0, expired_count: 0 }
   const queueRows = [
     { key: 'pr', count: unnumberedPrRecords.length, one: 'Purchase Request needs a PR number', many: 'Purchase Requests need a PR number', hint: 'Review each request and assign its number.', clear: 'Every Purchase Request has a PR number.', action: 'Review PRs', tab: 'pr-monitoring' },
     { key: 'post', count: readyToPost, one: 'matched request is ready to post', many: 'matched requests are ready to post', hint: 'Suppliers see a PR only once it is posted.', clear: 'No matched request is waiting to be posted.', action: 'Post PRs', tab: 'pr-monitoring' },
     { key: 'supplier', count: dashboardBreakdowns.suppliersAwaitingReview, one: 'supplier is waiting for evaluation', many: 'suppliers are waiting for evaluation', hint: 'Pending Review, For Compliance, or profile changes to review.', clear: 'No supplier registrations are waiting.', action: 'Evaluate suppliers', tab: 'suppliers' },
+    { key: 'documents', count: expiringDocuments.documents.length, one: 'supplier document expires within 30 days or has expired', many: 'supplier documents expire within 30 days or have expired', hint: 'An expired required document keeps the supplier out of matching and new RFQs until a renewal is verified.', clear: 'No supplier document expires in the next 30 days.', action: 'View suppliers', tab: 'suppliers' },
     { key: 'rfq', count: dashboardBreakdowns.rfqAwaiting, one: 'RFQ is still awaiting a quotation', many: 'RFQs are still awaiting a quotation', hint: 'Sent to suppliers, no quotation uploaded yet.', clear: 'Every RFQ sent has a quotation.', action: 'Open RFQs', tab: 'rfq-responses' },
   ]
   const lead = queueRows.find((row) => row.count > 0)
@@ -4282,6 +4655,9 @@ const Admin = () => {
           { section: 'Accounts', items: [
             { id: 'suppliers', label: ADMIN_TAB_LABELS.suppliers, icon: Store, count: dashboardBreakdowns.suppliersAwaitingReview },
             { id: 'buyer-accounts', label: ADMIN_TAB_LABELS['buyer-accounts'], icon: UserCog },
+          ] },
+          { section: 'Records', items: [
+            { id: 'audit-trail', label: ADMIN_TAB_LABELS['audit-trail'], icon: ScrollText },
           ] },
           { section: 'Settings', items: [
             { id: 'pr-numbering-settings', label: ADMIN_TAB_LABELS['pr-numbering-settings'], icon: Settings },
@@ -4340,6 +4716,26 @@ const Admin = () => {
                 </ul>
               </section>
             </header>
+
+            {expiringDocuments.documents.length > 0 && (
+              <section className="dash-expiring" aria-labelledby="dash-expiring-title">
+                <h2 id="dash-expiring-title">Documents expiring in 30 days</h2>
+                <p className="supplier-subtext">
+                  {expiringDocuments.expiring_count} expiring soon, {expiringDocuments.expired_count} already expired. Verified documents of approved suppliers, soonest first.
+                </p>
+                <ul className="dash-expiring-list">
+                  {expiringDocuments.documents.map((row) => (
+                    <li key={`${row.document_id}-${row.code}`}>
+                      <DocumentFlagBadge code={row.code} />
+                      <button type="button" className="link-like" onClick={() => withViewTransition(() => { setCurrentTab('suppliers'); handleSelectSupplier(supplierRegistrations.find((item) => item.id === row.supplier_id) || { id: row.supplier_id }) })}>
+                        {row.company_name}
+                      </button>
+                      <span>{row.document_label} (valid until {formatValue({ type: 'date' }, row.valid_until)})</span>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
 
             {dashboardError && (
               <div className="alert alert-error" role="alert">
@@ -4521,6 +4917,14 @@ const Admin = () => {
                     <p>Search and select a supplier to review.</p>
                   </div>
                   <div className="supplier-export-actions">
+                    <button type="button" className="btn-sm btn-primary" onClick={() => setAddSupplierOpen(true)}>
+                      <Plus size={14} aria-hidden="true" />
+                      Add supplier
+                    </button>
+                    <button type="button" className="btn-sm btn-secondary" onClick={() => setImportSuppliersOpen(true)}>
+                      <FileUp size={14} aria-hidden="true" />
+                      Import suppliers
+                    </button>
                     <button
                       type="button"
                       className="btn-sm btn-secondary"
@@ -4554,6 +4958,21 @@ const Admin = () => {
                       <option value="Rejected">Rejected</option>
                     </select>
                   </div>
+                  <div className="data-toolbar-field">
+                    <label htmlFor="supplier-source-filter">Source</label>
+                    <select id="supplier-source-filter" value={supplierSourceFilter} onChange={(event) => { setSupplierSourceFilter(event.target.value); supplierTable.resetPage() }}>
+                      <option value="all">All sources</option>
+                      {Object.entries(SUPPLIER_SOURCE_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                    </select>
+                  </div>
+                  <label className="data-toolbar-toggle">
+                    <input
+                      type="checkbox"
+                      checked={supplierShowDeleted}
+                      onChange={(event) => { setSupplierShowDeleted(event.target.checked); supplierTable.resetPage() }}
+                    />
+                    <span>Show deleted</span>
+                  </label>
                   <DateRangeFields
                     label="Registered"
                     value={supplierDateRange}
@@ -4595,14 +5014,17 @@ const Admin = () => {
                   {filteredSuppliers.map((item) => {
                     const statusMeta = getSupplierStatusMeta(item.status)
                     const isSelected = selectedSupplierId === item.id
+                    const source = item.source || 'self_registered'
+                    const invitationMeta = item.invitation ? INVITATION_STATUS_META[item.invitation.status] : null
+                    const canResendInvitation = item.invitation && item.invitation.status !== 'accepted'
                     return (
                       // Mouse users can click anywhere on the card; keyboard and
                       // screen reader users use the card's own buttons.
                       <div
                         key={item.id}
                         role="listitem"
-                        className={`supplier-verification-row-card ${isSelected ? 'selected' : ''}`}
-                        onClick={() => handleSelectSupplier(item)}
+                        className={`supplier-verification-row-card ${isSelected ? 'selected' : ''}${item.is_deleted ? ' is-deleted' : ''}${item.is_active === false ? ' is-deactivated' : ''}`}
+                        onClick={() => { if (!item.is_deleted) handleSelectSupplier(item) }}
                       >
                         <div className="supplier-card-main">
                           <div className="supplier-card-heading">
@@ -4615,6 +5037,10 @@ const Admin = () => {
                             </div>
                             <span className="supplier-card-badges">
                               <span className={`status-badge ${statusMeta.className}`}>{statusMeta.label}</span>
+                              <span className={`status-badge supplier-source-badge source-${source}`}>{SUPPLIER_SOURCE_LABELS[source] || source}</span>
+                              {item.is_deleted && <span className="account-state-badge account-state-badge--deleted">Deleted</span>}
+                              {item.is_active === false && <span className="account-state-badge account-state-badge--inactive">Deactivated</span>}
+                              {!item.is_deleted && <DocumentFlagBadges codes={item.document_flag_codes} />}
                               {item.new_change_count > 0 && (
                                 <span
                                   className="status-badge status-review"
@@ -4635,8 +5061,70 @@ const Admin = () => {
                               <span className="supplier-info-label">Email</span>
                               <span>{item.email || 'N/A'}</span>
                             </div>
+                            {item.is_deleted && (
+                              <div className="supplier-card-detail-row account-state-row">
+                                <span className="supplier-info-label">Deleted</span>
+                                <span>
+                                  {item.deleted_at ? formatPostingDate(item.deleted_at) : ''}{item.deleted_by ? ` by ${item.deleted_by}` : ''}
+                                  {item.delete_reason && <span className="account-state-reason">Reason: {item.delete_reason}</span>}
+                                </span>
+                              </div>
+                            )}
+                            {item.is_active === false && !item.is_deleted && (
+                              <div className="supplier-card-detail-row account-state-row">
+                                <span className="supplier-info-label">Deactivated</span>
+                                <span>
+                                  {item.deactivated_at ? formatPostingDate(item.deactivated_at) : ''}{item.deactivated_by ? ` by ${item.deactivated_by}` : ''}
+                                  {item.deactivation_reason && <span className="account-state-reason">Reason: {item.deactivation_reason}</span>}
+                                </span>
+                              </div>
+                            )}
+                            {invitationMeta && (
+                              <div className="supplier-card-detail-row">
+                                <span className="supplier-info-label">Invitation</span>
+                                <span className="supplier-invitation-status">
+                                  <span className={`status-badge ${invitationMeta.className}`}>{invitationMeta.label}</span>
+                                  <span className="supplier-subtext">
+                                    {item.invitation.status === 'accepted'
+                                      ? `Accepted ${new Date(item.invitation.accepted_at).toLocaleDateString()}`
+                                      : item.invitation.status === 'expired'
+                                        ? `Expired ${new Date(item.invitation.expires_at).toLocaleDateString()}`
+                                        : `Sent ${new Date(item.invitation.sent_at).toLocaleDateString()}, expires ${new Date(item.invitation.expires_at).toLocaleDateString()}`}
+                                  </span>
+                                </span>
+                              </div>
+                            )}
                           </div>
 
+                          {item.is_deleted ? (
+                          <div className="supplier-card-actions">
+                            <button
+                              className="supplier-inline-action-btn approve"
+                              type="button"
+                              aria-label={`Restore ${item.company_name || 'supplier'}`}
+                              onClick={(event) => {
+                                event.stopPropagation()
+                                setSupplierStatusError('')
+                                setSupplierStatusAction({ supplier: item, mode: 'restore' })
+                              }}
+                            >
+                              <RotateCcw size={14} />
+                              <span>Restore</span>
+                            </button>
+                            <button
+                              className="supplier-inline-action-btn view"
+                              type="button"
+                              aria-label={`History of ${item.company_name || 'supplier'}`}
+                              onClick={(event) => {
+                                event.stopPropagation()
+                                setSupplierHistory(item)
+                              }}
+                            >
+                              <History size={14} />
+                              <span>History</span>
+                            </button>
+                          </div>
+                          ) : (
                           <div className="supplier-card-actions">
                             <button
                               className="supplier-inline-action-btn view"
@@ -4651,6 +5139,21 @@ const Admin = () => {
                               <Eye size={14} />
                               <span>View Details</span>
                             </button>
+                            {canResendInvitation && (
+                              <button
+                                className="supplier-inline-action-btn view"
+                                type="button"
+                                aria-label={`Resend invitation to ${item.company_name || 'supplier'}`}
+                                onClick={(event) => {
+                                  event.stopPropagation()
+                                  handleResendInvitation(item)
+                                }}
+                                disabled={resendingInvitationId === item.id}
+                              >
+                                <Mail size={14} />
+                                <span>{resendingInvitationId === item.id ? 'Sending…' : 'Resend invitation'}</span>
+                              </button>
+                            )}
                             {item.status !== 'Approved' && (
                               <>
                                 <button
@@ -4695,6 +5198,7 @@ const Admin = () => {
                               <span>Delete Account</span>
                             </button>
                           </div>
+                          )}
                         </div>
                       </div>
                     )
@@ -4703,13 +5207,25 @@ const Admin = () => {
                 <Pagination table={supplierTable} label="Supplier registration pages" />
               </div>
 
+              {addSupplierOpen && (
+                <AddSupplierModal apiBaseUrl={apiBaseUrl} onClose={() => setAddSupplierOpen(false)} onAdded={handleSupplierAdded} />
+              )}
+              {importSuppliersOpen && (
+                <ImportSuppliersModal
+                  apiBaseUrl={apiBaseUrl}
+                  onClose={() => setImportSuppliersOpen(false)}
+                  onImported={handleSuppliersImported}
+                  onDownloadTemplate={() => downloadFile(apiBaseUrl, '/api/admin/suppliers/import-template/', 'supplier_import_template.csv', (message) => toast.error(message))}
+                />
+              )}
+
               {selectedSupplierId && (
                 <Modal
                   labelledBy="supplier-review-title"
                   overlayClassName="supplier-preview-overlay"
-                  className="supplier-preview-modal supplier-review-modal"
+                  className="supplier-review-modal supplier-review-sheet modal-sheet"
                   onClose={closeSupplierReview}
-                  dismissible={!reviewAction && !supplierDeleteConfirm && !previewVisible}
+                  dismissible={!reviewAction && !supplierDeleteConfirm && !supplierStatusAction && !previewVisible}
                 >
                     {!selectedSupplierDetails ? (
                       <div className="supplier-empty-state" aria-busy="true">
@@ -4719,7 +5235,7 @@ const Admin = () => {
                       </div>
                     ) : (
                   <>
-                    <div className="supplier-detail-header">
+                    <div className="supplier-detail-header supplier-review-sheet-header">
                       <div>
                         <div className="eyebrow">BAC Administrator Review</div>
                         <h3 id="supplier-review-title">{selectedSupplierDetails.company_name}</h3>
@@ -4729,12 +5245,18 @@ const Admin = () => {
                         <span className={`status-badge ${getSupplierStatusMeta(selectedSupplierDetails.status).className}`}>
                           {getSupplierStatusMeta(selectedSupplierDetails.status).label}
                         </span>
+                        {selectedSupplierDetails.is_active === false && (
+                          <span className="account-state-badge account-state-badge--inactive">Deactivated</span>
+                        )}
+                        <DocumentFlagBadges codes={selectedSupplierDetails.document_state?.flag_codes} />
                         <button className="icon-action-btn" type="button" onClick={closeSupplierReview} aria-label="Close supplier review">
                           <X size={14} />
                         </button>
                       </div>
                     </div>
 
+                    <div className="supplier-review-sheet-body">
+                    <div className="supplier-review-main">
                     <div className="supplier-detail-grid">
                       <div className="supplier-detail-panel">
                         <div className="supplier-panel-title">Company Information</div>
@@ -4745,6 +5267,9 @@ const Admin = () => {
                           <div><span className="supplier-info-label">Contact Person</span><div>{selectedSupplierDetails.contact_person || 'N/A'}</div></div>
                           <div><span className="supplier-info-label">Email</span><div>{selectedSupplierDetails.email || 'N/A'}</div></div>
                           <div><span className="supplier-info-label">Phone Number</span><div>{selectedSupplierDetails.contact_phone || 'N/A'}</div></div>
+                          <div><span className="supplier-info-label">TIN</span><div>{selectedSupplierDetails.tin || 'N/A'}</div></div>
+                          <div><span className="supplier-info-label">PhilGEPS No.</span><div>{selectedSupplierDetails.philgeps_no || 'N/A'}</div></div>
+                          <div><span className="supplier-info-label">Source</span><div>{SUPPLIER_SOURCE_LABELS[selectedSupplierDetails.source || 'self_registered']}</div></div>
                         </div>
                       </div>
 
@@ -4781,34 +5306,57 @@ const Admin = () => {
                         {(selectedSupplierDetails.documents || []).map((document) => {
                           const currentStatus = documentStatusDrafts[document.id] || document.verification_status || 'Pending'
                           const statusMeta = getDocumentStatusMeta(currentStatus)
+                          const spec = selectedSupplierDetails.document_fields?.[document.doc_type]
+                          const label = spec?.label || getDocumentLabel(document.doc_type)
+                          const title = document.details?.document_title ? `${label}: ${document.details.document_title}` : label
+                          const verifyBlocker = currentStatus === 'Verified' ? '' : documentVerifyBlocker(document)
+                          const warnings = document.warnings || []
                           return (
-                            <div key={document.id} className="supplier-document-card">
+                            <div key={document.id} className={`supplier-document-card${document.superseded ? ' is-superseded' : ''}`}>
                               <div className="supplier-document-head">
                                 <div>
-                                  <div className="supplier-document-name">{getDocumentLabel(document.doc_type)}</div>
-                                  <div className="supplier-document-meta">{document.original_name || document.doc_type}</div>
+                                  <div className="supplier-document-name">{title}</div>
+                                  <div className="supplier-document-meta">
+                                    {document.original_name || document.doc_type}
+                                    {document.uploaded_at ? ` · uploaded ${new Date(document.uploaded_at).toLocaleDateString()}` : ''}
+                                  </div>
                                 </div>
-                                <span className={`status-badge ${statusMeta.className}`}>{statusMeta.label}</span>
+                                <span className="supplier-document-badges">
+                                  {document.superseded && <span className="doc-flag doc-flag--replaced">Replaced</span>}
+                                  {!document.superseded && <DocumentFlagBadge code={document.validity_flag} />}
+                                  <span className={`status-badge ${statusMeta.className}`}>{statusMeta.label}</span>
+                                </span>
                               </div>
-                              <div className="supplier-document-body">
-                                <div><span className="supplier-info-label">Upload Status</span><div>{document.filename ? 'Uploaded' : 'Missing'}</div></div>
-                                <div><span className="supplier-info-label">Uploaded File Name</span><div>{document.original_name || 'N/A'}</div></div>
-                                <div><span className="supplier-info-label">File Type</span><div>{document.doc_type || 'N/A'}</div></div>
-                                <div><span className="supplier-info-label">Upload Date</span><div>{document.uploaded_at ? new Date(document.uploaded_at).toLocaleDateString() : 'N/A'}</div></div>
-                              </div>
+                              <DeclaredDetails spec={spec} document={document} />
+                              {warnings.length > 0 && (
+                                <ul className="doc-warning-summary">
+                                  {warnings.map((warning) => (
+                                    <li key={`${warning.code}-${warning.message}`}><AlertTriangle size={13} aria-hidden="true" /> {warning.message}</li>
+                                  ))}
+                                </ul>
+                              )}
                               <div className="supplier-document-actions">
-                                <div className="document-verification-actions" aria-label={`Verification actions for ${getDocumentLabel(document.doc_type)}`}>
-                                  <button type="button" className={`btn-sm document-status-btn document-status-verify ${currentStatus === 'Verified' ? 'selected' : ''}`} onClick={() => handleDocumentStatusChange(document.id, 'Verified')}>Verify</button>
+                                <div className="document-verification-actions" aria-label={`Verification actions for ${title}`}>
+                                  <button type="button" className={`btn-sm document-status-btn document-status-verify ${currentStatus === 'Verified' ? 'selected' : ''}`} onClick={() => handleDocumentStatusChange(document.id, 'Verified')} disabled={Boolean(verifyBlocker)} aria-describedby={verifyBlocker ? `doc-${document.id}-verify-hint` : undefined}>Verify</button>
                                   <button type="button" className={`btn-sm document-status-btn document-status-reject ${currentStatus === 'Rejected' ? 'selected' : ''}`} onClick={() => handleDocumentStatusChange(document.id, 'Rejected')}>Reject</button>
                                 </div>
-                                <button className="btn-sm btn-secondary document-preview-btn" type="button" onClick={() => openPreview(document)}>Preview</button>
+                                <button className="btn-sm btn-secondary document-preview-btn" type="button" onClick={() => openPreview(document)}>{spec ? 'Check details' : 'Preview'}</button>
                               </div>
+                              {verifyBlocker && <p className="doc-verify-hint" id={`doc-${document.id}-verify-hint`}>{verifyBlocker} Use Check details to compare them with the file.</p>}
                             </div>
                           )
                         })}
                       </div>
                     </div>
 
+                    <details className="supplier-detail-panel supplier-history-panel">
+                      <summary className="supplier-panel-title"><History size={16} aria-hidden="true" /> History</summary>
+                      <p className="supplier-subtext">Every recorded action on this supplier and its documents, newest first.</p>
+                      <RecordHistory apiBaseUrl={apiBaseUrl} entityType="supplier" entityId={selectedSupplierDetails.id} />
+                    </details>
+                    </div>
+
+                    <aside className="supplier-review-aside" aria-label="Administrative review">
                     <div className="supplier-detail-panel">
                       <div className="supplier-panel-title">Administrative Review</div>
                       <p className="supplier-subtext">Capture review notes and finalize the supplier decision.</p>
@@ -4823,7 +5371,7 @@ const Admin = () => {
                       <div className="supplier-action-section">
                         <div className="supplier-action-heading">Actions</div>
                         <div className="supplier-action-row">
-                          {Object.keys(documentStatusDrafts).length > 0 && (
+                          {(Object.keys(documentStatusDrafts).length > 0 || Object.keys(documentReviewDrafts).length > 0) && (
                             <button className="btn btn-login supplier-action-btn supplier-action-btn-primary" type="button" onClick={() => handleApplyDocumentChanges(selectedSupplierDetails.id)} disabled={supplierActioningId === selectedSupplierDetails.id}>
                               <Check size={16} />
                               {supplierActioningId === selectedSupplierDetails.id ? 'Saving...' : 'Apply Document Changes'}
@@ -4845,6 +5393,17 @@ const Admin = () => {
                             <FileText size={16} />
                             Request Additional Documents
                           </button>
+                          {selectedSupplierDetails.is_active === false ? (
+                            <button className="btn btn-secondary supplier-action-btn supplier-action-btn-outline" type="button" onClick={() => { setSupplierStatusError(''); setSupplierStatusAction({ supplier: selectedSupplierDetails, mode: 'reactivate' }) }}>
+                              <UserCheck size={16} />
+                              Reactivate Supplier
+                            </button>
+                          ) : (
+                            <button className="btn btn-secondary supplier-action-btn supplier-action-btn-outline" type="button" onClick={() => { setSupplierStatusError(''); setSupplierStatusAction({ supplier: selectedSupplierDetails, mode: 'deactivate' }) }}>
+                              <UserX size={16} />
+                              Deactivate Supplier
+                            </button>
+                          )}
                           <button className="btn btn-danger supplier-action-btn supplier-action-btn-danger" type="button" onClick={() => requestSupplierDelete(selectedSupplierDetails.id)} disabled={supplierDeletingId === selectedSupplierDetails.id}>
                             <Trash2 size={16} />
                             Delete Account
@@ -4852,37 +5411,78 @@ const Admin = () => {
                         </div>
                       </div>
                     </div>
+                    </aside>
+                    </div>
                   </>
                     )}
                 </Modal>
               )}
             </div>
 
-            {previewVisible && previewDoc && (
-              <Modal
-                labelledBy="doc-preview-title"
-                overlayClassName="supplier-preview-overlay"
-                className="supplier-preview-modal"
-                onClose={closePreview}
-              >
+            {previewVisible && previewDoc && (() => {
+              // The file on the left; on the right, what the supplier declared,
+              // compared field by field (documents with detail fields only).
+              const document = (selectedSupplierDetails?.documents || []).find((item) => item.id === previewDoc.id) || previewDoc
+              const spec = selectedSupplierDetails?.document_fields?.[document.doc_type]
+              const label = spec?.label || getDocumentLabel(document.doc_type)
+              const status = documentStatusDrafts[document.id] || document.verification_status
+              const verifyBlocker = status === 'Verified' ? '' : documentVerifyBlocker(document)
+              const preview = String(document.file_url || '').toLowerCase().endsWith('.pdf') ? (
+                <iframe className="supplier-preview-frame" src={document.file_url} title={document.original_name || document.doc_type} />
+              ) : (
+                <div className="supplier-preview-placeholder">
+                  <img src={document.file_url} alt={document.original_name || document.doc_type} />
+                </div>
+              )
+              return (
+                <Modal
+                  labelledBy="doc-preview-title"
+                  overlayClassName="supplier-preview-overlay"
+                  className={`supplier-preview-modal modal-lg${spec ? ' doc-check-modal' : ''}`}
+                  onClose={closePreview}
+                >
                   <div className="supplier-preview-header">
                     <div>
-                      <h3 className="supplier-panel-title" id="doc-preview-title">Document Preview: {getDocumentLabel(previewDoc.doc_type)}</h3>
-                      <div className="supplier-subtext">{previewDoc.original_name || previewDoc.doc_type}</div>
+                      <h3 className="supplier-panel-title" id="doc-preview-title">{spec ? 'Check document' : 'Document Preview'}: {label}</h3>
+                      <div className="supplier-subtext">{document.original_name || document.doc_type}</div>
                     </div>
                     <button className="icon-action-btn" type="button" onClick={closePreview} aria-label="Close preview">
                       <X size={14} aria-hidden="true" />
                     </button>
                   </div>
-                  {String(previewDoc.file_url || '').toLowerCase().endsWith('.pdf') ? (
-                    <iframe className="supplier-preview-frame" src={previewDoc.file_url} title={previewDoc.original_name || previewDoc.doc_type} />
-                  ) : (
-                    <div className="supplier-preview-placeholder">
-                      <img src={previewDoc.file_url} alt={previewDoc.original_name || previewDoc.doc_type} />
+                  {spec ? (
+                    <div className="doc-check-layout">
+                      <div className="doc-check-preview">{preview}</div>
+                      <section className="doc-check-side" aria-labelledby="doc-check-side-title">
+                        <h4 id="doc-check-side-title">Declared by the supplier</h4>
+                        <p className="supplier-subtext">Compare each detail with the file on the left.</p>
+                        <DocumentCheckPanel
+                          spec={spec}
+                          document={document}
+                          draft={documentReviewDrafts[document.id]}
+                          onDraftChange={(draft) => updateDocumentReview(document.id, draft)}
+                          onOpenSupplier={(supplierId) => {
+                            closePreview()
+                            handleSelectSupplier(supplierRegistrations.find((item) => item.id === supplierId) || { id: supplierId })
+                          }}
+                        />
+                        <div className="doc-check-actions">
+                          <button type="button" className="btn btn-primary" disabled={Boolean(verifyBlocker) || status === 'Verified'}
+                            aria-describedby={verifyBlocker ? 'doc-check-verify-hint' : undefined}
+                            onClick={() => { handleDocumentStatusChange(document.id, 'Verified'); closePreview() }}>
+                            <Check size={16} aria-hidden="true" /> {status === 'Verified' ? 'Verified' : 'Verify document'}
+                          </button>
+                          <button type="button" className="btn btn-secondary" onClick={closePreview}>Done</button>
+                          <p className="field-hint" id="doc-check-verify-hint">
+                            {status === 'Verified' ? 'This document is verified.' : verifyBlocker || 'Every detail matches.'} Your checks are saved with Apply Document Changes or the supplier decision.
+                          </p>
+                        </div>
+                      </section>
                     </div>
-                  )}
-              </Modal>
-            )}
+                  ) : preview}
+                </Modal>
+              )
+            })()}
           </div>
         )}
 
@@ -4954,13 +5554,23 @@ const Admin = () => {
                     {filteredBuyerAccounts.map((account) => (
                       <article className="buyer-account-record" key={account.id}>
                         <div className="buyer-account-record-main">
-                          <strong>{account.full_name || account.username}</strong>
+                          <strong>
+                            {account.full_name || account.username}
+                            {account.is_active === false && <span className="account-state-badge account-state-badge--inactive">Deactivated</span>}
+                          </strong>
                           <span>@{account.username}</span>
                           <small>{account.unit_office || 'Office not specified'} · {account.email || 'No email'}</small>
-                          {account.setup_pending && <small className="buyer-account-pending">Not signed in yet</small>}
+                          {account.setup_pending && account.is_active !== false && <small className="buyer-account-pending">Not signed in yet</small>}
+                          {account.is_active === false && (
+                            <small className="account-state-note">
+                              Deactivated {account.deactivated_at ? formatPostingDate(account.deactivated_at) : ''}
+                              {account.deactivated_by ? ` by ${account.deactivated_by}` : ''}
+                              {account.deactivation_reason ? `: ${account.deactivation_reason}` : ''}
+                            </small>
+                          )}
                         </div>
                         <div className="buyer-account-record-actions">
-                          {account.setup_pending && account.email && (
+                          {account.setup_pending && account.email && account.is_active !== false && (
                             <button
                               type="button"
                               className="btn-sm btn-secondary"
@@ -4972,10 +5582,18 @@ const Admin = () => {
                               {resendingSetupId === account.id ? 'Sending...' : 'Resend setup email'}
                             </button>
                           )}
-                          <button type="button" className="btn-sm btn-danger" onClick={() => setBuyerDeleteConfirm(account)} disabled={buyerAccountActionId === account.id} aria-label={`Delete account ${account.username}`}>
-                            <Trash2 size={14} aria-hidden="true" />
-                            {buyerAccountActionId === account.id ? 'Deleting...' : 'Delete'}
+                          <button type="button" className="btn-sm btn-secondary" onClick={() => setBuyerHistoryAccount(account)} aria-label={`History of account ${account.username}`}>
+                            <History size={14} aria-hidden="true" /> History
                           </button>
+                          {account.is_active === false ? (
+                            <button type="button" className="btn-sm btn-secondary" onClick={() => { setBuyerStatusError(''); setBuyerStatusAction({ account, mode: 'reactivate' }) }} disabled={buyerAccountActionId === account.id} aria-label={`Reactivate account ${account.username}`}>
+                              <UserCheck size={14} aria-hidden="true" /> Reactivate
+                            </button>
+                          ) : (
+                            <button type="button" className="btn-sm btn-danger" onClick={() => { setBuyerStatusError(''); setBuyerStatusAction({ account, mode: 'deactivate' }) }} disabled={buyerAccountActionId === account.id} aria-label={`Deactivate account ${account.username}`}>
+                              <UserX size={14} aria-hidden="true" /> Deactivate
+                            </button>
+                          )}
                         </div>
                       </article>
                     ))}
@@ -5202,6 +5820,12 @@ const Admin = () => {
 
         {currentTab === 'rfq-responses' && <AdminRFQManagement apiBaseUrl={apiBaseUrl} />}
         {currentTab === 'manual-rfqs' && <ManualRFQsView apiBaseUrl={apiBaseUrl} />}
+        {currentTab === 'audit-trail' && (
+          <AuditTrailPage
+            apiBaseUrl={apiBaseUrl}
+            onDownload={(path, filename, onError) => downloadFile(apiBaseUrl, path, filename, onError)}
+          />
+        )}
 
         {currentTab === 'pr-monitoring' && (
           <div className="supplier-section">
@@ -5306,6 +5930,14 @@ const Admin = () => {
                 value={prDateRange}
                 onChange={(range) => { setPrDateRange(range); prMonitorTable.resetPage() }}
               />
+              <label className="data-toolbar-toggle">
+                <input
+                  type="checkbox"
+                  checked={prShowDeleted}
+                  onChange={(event) => { setPrShowDeleted(event.target.checked); prMonitorTable.resetPage() }}
+                />
+                <span>Show deleted</span>
+              </label>
             </TableToolbar>
             <div className="table-scroll" data-density={density}>
               <table className="data-table pr-table responsive-table" aria-labelledby="pr-monitor-heading">
@@ -5344,6 +5976,35 @@ const Admin = () => {
                   )}
 
                   {prMonitorTable.rows.map((pr) => {
+                    if (pr.is_deleted) {
+                      const deletedLabel = pr.pr_no || `PR #${pr.id}`
+                      return (
+                        <tr key={`deleted-${pr.id}`} className="is-deleted-row">
+                          <td className="col-toggle" />
+                          <td data-label="PR Number">{pr.pr_no || 'Not numbered'}</td>
+                          <td data-label="Office and entity">
+                            <span className="cell-primary">{pr.office_section || 'Office not specified'}</span>
+                            <span className="cell-secondary">{pr.entity_name || 'N/A'}</span>
+                          </td>
+                          <td data-label="Items" className="num">{pr.items_count ?? 0}</td>
+                          <td data-label="Grand Total" className="num">{formatPeso(pr.grand_total ?? 0)}</td>
+                          <td data-label="Stage"><span className="account-state-badge account-state-badge--deleted">Deleted</span></td>
+                          <td data-label="Created">{pr.created_at ? new Date(pr.created_at).toLocaleDateString('en-PH', { year: 'numeric', month: 'short', day: 'numeric' }) : 'Not recorded'}</td>
+                          <td data-label="Deleted" className="deleted-record-note">
+                            {pr.deleted_at ? formatPostingDate(pr.deleted_at) : ''}{pr.deleted_by ? ` by ${pr.deleted_by}` : ''}
+                            {pr.delete_reason && <span className="account-state-reason">Reason: {pr.delete_reason}</span>}
+                          </td>
+                          <td data-label="Actions" className="pr-row-actions">
+                            <button type="button" className="icon-action-btn" title="Restore" aria-label={`Restore ${deletedLabel}`} onClick={() => { setPrRestoreError(''); setPrRestoreTarget(pr) }}>
+                              <RotateCcw size={15} aria-hidden="true" />
+                            </button>
+                            <button type="button" className="icon-action-btn" title="History" aria-label={`History of ${deletedLabel}`} onClick={() => setPrHistory(pr)}>
+                              <History size={15} aria-hidden="true" />
+                            </button>
+                          </td>
+                        </tr>
+                      )
+                    }
                     const isEditing = Boolean(editingStatusById[pr.id])
                     const statusMeta = getPrStatusMeta(pr.status)
                     const prLabel = pr.pr_no || `PR #${pr.id}`
@@ -5458,6 +6119,9 @@ const Admin = () => {
                                   <div className="row-detail-actions">
                                     <button type="button" className="btn-sm btn-primary" onClick={() => handleEditPr(pr)}>Open record</button>
                                     <button type="button" className="btn-sm btn-secondary" onClick={() => handleViewPr(pr)}>Quick view</button>
+                                    <button type="button" className="btn-sm btn-secondary" onClick={() => setPrHistory(pr)}>
+                                      <History size={14} aria-hidden="true" /> History
+                                    </button>
                                   </div>
                                 </div>
                               </div>
@@ -5474,7 +6138,7 @@ const Admin = () => {
             </section>
 
             {editingPr && (
-              <Modal labelledBy="edit-pr-title" className="modal-content pr-edit-modal" onClose={closeEditPr} dismissible={!editPrSaving}>
+              <Modal labelledBy="edit-pr-title" className="modal-content modal-sheet pr-edit-modal" onClose={closeEditPr} dismissible={!editPrSaving}>
                   <div className="modal-header">
                     <div className="pr-sheet-title">
                       <h2 id="edit-pr-title">
@@ -5491,6 +6155,9 @@ const Admin = () => {
                     </div>
                     <div className="pr-sheet-actions">
                       <ViewChangesButton count={editPrChanges.data.changed_count} onClick={() => setEditPrShowChanges(true)} />
+                      <button type="button" className="btn-sm btn-outline" onClick={() => setPrHistory(editingPr)}>
+                        <History size={14} aria-hidden="true" /> History
+                      </button>
                       {editPrSourceUrl && (
                         <button
                           type="button"
@@ -5885,46 +6552,115 @@ const Admin = () => {
           </div>
         )}
         {prDeleteConfirmId && (
-          <ConfirmDialog
+          <ReasonDialog
             title="Delete Purchase Request"
             tone="danger"
             confirmLabel="Delete Purchase Request"
             busy={Boolean(prDeletingId)}
-            busyLabel="Deleting..."
-            consequence="The request, its line items and its uploaded document are removed. This cannot be undone."
-            onConfirm={() => handlePrDelete(prDeleteConfirmId)}
+            error={prDeleteError}
+            consequence="The request is hidden from lists, matching, reports and public posting, with any draft RFQs. Nothing is erased: its items, document and history stay, and it can be restored. A PR with RFQs already sent cannot be deleted."
+            onConfirm={(reason) => handlePrDelete(prDeleteConfirmId, reason)}
             onCancel={() => setPrDeleteConfirmId(null)}
           >
             <p>Delete Purchase Request <strong>{prRecords.find((row) => row.id === prDeleteConfirmId)?.pr_no || `#${prDeleteConfirmId}`}</strong>?</p>
-          </ConfirmDialog>
+          </ReasonDialog>
+        )}
+        {prRestoreTarget && (
+          <ReasonDialog
+            title="Restore Purchase Request"
+            tone="primary"
+            confirmLabel="Restore Purchase Request"
+            reasonOptional
+            busy={prRestoreBusy}
+            error={prRestoreError}
+            consequence="The request returns to the lists with its draft RFQs. If it was posted, it is posted again."
+            onConfirm={(reason) => handlePrRestore(prRestoreTarget, reason)}
+            onCancel={() => setPrRestoreTarget(null)}
+          >
+            <p>Restore <strong>{prRestoreTarget.pr_no || `PR #${prRestoreTarget.id}`}</strong>, deleted because: {prRestoreTarget.delete_reason || 'no reason recorded'}?</p>
+          </ReasonDialog>
+        )}
+        {prHistory && (
+          <RecordHistoryModal
+            apiBaseUrl={apiBaseUrl}
+            entityType="purchase_request"
+            entityId={prHistory.id}
+            title={`History of ${prHistory.pr_no || `PR #${prHistory.id}`}`}
+            onClose={() => setPrHistory(null)}
+          />
         )}
         {supplierDeleteConfirm && (
-          <ConfirmDialog
-            title="Delete Supplier Account"
+          <ReasonDialog
+            title="Delete supplier"
             tone="danger"
-            confirmLabel="Delete Account"
+            confirmLabel="Delete supplier"
             busy={Boolean(supplierDeletingId)}
-            busyLabel="Deleting..."
-            consequence="This removes the supplier login, its registration, documents, RFQs, and submitted quotations. This cannot be undone."
-            onConfirm={() => handleDeleteSupplier(supplierDeleteConfirm.id)}
+            error={supplierDeleteError}
+            consequence="The supplier is hidden from lists, matching and RFQs, and its logins can no longer sign in. Nothing is erased: its documents, RFQs and quotations stay, and it can be restored. A supplier with RFQs still awaiting a response cannot be deleted; deactivate it instead."
+            onConfirm={(reason) => handleDeleteSupplier(supplierDeleteConfirm.id, reason)}
             onCancel={() => setSupplierDeleteConfirm(null)}
           >
-            <p>Permanently delete <strong>{supplierDeleteConfirm.companyName}</strong>?</p>
-          </ConfirmDialog>
+            <p>Delete <strong>{supplierDeleteConfirm.companyName}</strong>?</p>
+          </ReasonDialog>
         )}
-        {buyerDeleteConfirm && (
-          <ConfirmDialog
-            title="Delete End User Account"
-            tone="danger"
-            confirmLabel="Delete Account"
-            busy={Boolean(buyerAccountActionId)}
-            busyLabel="Deleting..."
-            consequence="The user will no longer be able to sign in. This cannot be undone."
-            onConfirm={() => handleDeleteBuyerAccount(buyerDeleteConfirm)}
-            onCancel={() => setBuyerDeleteConfirm(null)}
+        {supplierStatusAction && (
+          <ReasonDialog
+            title={{ deactivate: 'Deactivate supplier', reactivate: 'Reactivate supplier', restore: 'Restore supplier' }[supplierStatusAction.mode]}
+            tone={supplierStatusAction.mode === 'deactivate' ? 'danger' : 'primary'}
+            confirmLabel={{ deactivate: 'Deactivate supplier', reactivate: 'Reactivate supplier', restore: 'Restore supplier' }[supplierStatusAction.mode]}
+            reasonOptional={supplierStatusAction.mode === 'restore'}
+            busy={supplierStatusBusy}
+            error={supplierStatusError}
+            consequence={{
+              deactivate: 'The supplier stays listed with all its history, but it is signed out, cannot sign in, is not matched to Purchase Requests and cannot be sent RFQs.',
+              reactivate: 'The supplier can sign in again and, if approved with verified documents, is matched and can receive RFQs.',
+              restore: 'The supplier returns to the list, with any draft RFQs hidden when it was deleted.',
+            }[supplierStatusAction.mode]}
+            onConfirm={(reason) => handleSupplierStatusAction(supplierStatusAction.supplier, supplierStatusAction.mode, reason)}
+            onCancel={() => setSupplierStatusAction(null)}
           >
-            <p>Permanently delete the account for <strong>{buyerDeleteConfirm.full_name || buyerDeleteConfirm.username}</strong>?</p>
-          </ConfirmDialog>
+            <p>
+              {{ deactivate: 'Deactivate', reactivate: 'Reactivate', restore: 'Restore' }[supplierStatusAction.mode]}{' '}
+              <strong>{supplierStatusAction.supplier.company_name}</strong>?
+            </p>
+          </ReasonDialog>
+        )}
+        {supplierHistory && (
+          <RecordHistoryModal
+            apiBaseUrl={apiBaseUrl}
+            entityType="supplier"
+            entityId={supplierHistory.id}
+            title={`History of ${supplierHistory.company_name}`}
+            onClose={() => setSupplierHistory(null)}
+          />
+        )}
+        {buyerStatusAction && (
+          <ReasonDialog
+            title={buyerStatusAction.mode === 'deactivate' ? 'Deactivate End User account' : 'Reactivate End User account'}
+            tone={buyerStatusAction.mode === 'deactivate' ? 'danger' : 'primary'}
+            confirmLabel={buyerStatusAction.mode === 'deactivate' ? 'Deactivate account' : 'Reactivate account'}
+            busy={Boolean(buyerAccountActionId)}
+            error={buyerStatusError}
+            consequence={buyerStatusAction.mode === 'deactivate'
+              ? 'They are signed out and cannot sign in until reactivated. Their Purchase Requests and history stay as they are.'
+              : 'They can sign in again with their existing password.'}
+            onConfirm={(reason) => handleBuyerAccountStatus(buyerStatusAction.account, buyerStatusAction.mode, reason)}
+            onCancel={() => setBuyerStatusAction(null)}
+          >
+            <p>
+              {buyerStatusAction.mode === 'deactivate' ? 'Deactivate' : 'Reactivate'} the account for{' '}
+              <strong>{buyerStatusAction.account.full_name || buyerStatusAction.account.username}</strong>?
+            </p>
+          </ReasonDialog>
+        )}
+        {buyerHistoryAccount && (
+          <RecordHistoryModal
+            apiBaseUrl={apiBaseUrl}
+            entityType="user"
+            entityId={buyerHistoryAccount.id}
+            title={`History of ${buyerHistoryAccount.username}`}
+            onClose={() => setBuyerHistoryAccount(null)}
+          />
         )}
         {viewingPr && (
           <Modal labelledBy="view-pr-title" onClose={() => setViewingPr(null)} className="modal-content delete-confirm-modal">
@@ -6351,6 +7087,7 @@ const END_USER_TAB_LABELS = {
   dashboard: 'Dashboard',
   submit: 'Submit a PR',
   'live-status': 'Live Status',
+  completed: 'Completed PRs',
   profile: 'My profile',
 }
 
@@ -6431,6 +7168,9 @@ const Buyer = () => {
   }
 
   const displayName = accountDisplayName(user, 'End User')
+  // Live Status follows PRs still in progress; completed ones have their own tab.
+  const completedRecords = records.filter((record) => buyerStageFor(record) === 'completed')
+  const activeRecords = records.filter((record) => buyerStageFor(record) !== 'completed')
   const stageCounts = records.reduce((counts, record) => {
     const stage = buyerStageFor(record)
     if (END_USER_STAGE_GROUPS.withBac.has(stage)) counts.withBac += 1
@@ -6468,6 +7208,7 @@ const Buyer = () => {
           { section: 'Purchase Requests', items: [
             { id: 'submit', label: END_USER_TAB_LABELS.submit, icon: FileUp },
             { id: 'live-status', label: END_USER_TAB_LABELS['live-status'], icon: TrendingUp },
+            { id: 'completed', label: END_USER_TAB_LABELS.completed, icon: CheckCircle },
           ] },
           { section: 'Account', items: [
             { id: 'profile', label: END_USER_TAB_LABELS.profile, icon: CircleUser },
@@ -6595,10 +7336,32 @@ const Buyer = () => {
           <div className="supplier-section">
             <BuyerPRStatusViewer
               hasHistory={submittedPrIds.length > 0 || Boolean(username)}
-              records={records}
+              records={activeRecords}
               loading={recordsLoading}
               error={recordsError}
               onRefresh={loadRecords}
+              emptyTitle={completedRecords.length > 0 ? 'No Purchase Requests in progress' : 'No Purchase Requests yet'}
+              emptyText={completedRecords.length > 0
+                ? 'Every Purchase Request you submitted is completed. See them under Completed PRs.'
+                : 'Submitted Purchase Requests will appear here with their live procurement status.'}
+            />
+          </div>
+        )}
+
+        {currentTab === 'completed' && (
+          <div className="supplier-section">
+            <BuyerPRStatusViewer
+              hasHistory={submittedPrIds.length > 0 || Boolean(username)}
+              records={completedRecords}
+              loading={recordsLoading}
+              error={recordsError}
+              onRefresh={loadRecords}
+              title="Completed PRs"
+              intro="Purchase Requests that have finished the procurement workflow."
+              listTitle="Completed Purchase Requests"
+              emptyTitle="No completed Purchase Requests yet"
+              emptyText="A Purchase Request moves here from Live Status once its procurement is completed."
+              openFirst={false}
             />
           </div>
         )}
@@ -6831,20 +7594,32 @@ const BuyerPRStatusCard = ({ record, defaultOpen = false }) => {
   )
 }
 
-const BuyerPRStatusViewer = ({ hasHistory, records, loading, error, onRefresh }) => {
+const BuyerPRStatusViewer = ({
+  hasHistory,
+  records,
+  loading,
+  error,
+  onRefresh,
+  title = 'Live Status',
+  intro = 'Track each Purchase Request you submitted through the procurement workflow.',
+  listTitle = 'My Purchase Requests',
+  emptyTitle = 'No Purchase Requests yet',
+  emptyText = 'Submitted Purchase Requests will appear here with their live procurement status.',
+  openFirst = true,
+}) => {
   if (!hasHistory) return null
 
   return (
     <>
       <div className="supplier-header">
-        <h1>Live Status</h1>
-        <p>Track each Purchase Request you submitted through the procurement workflow.</p>
+        <h1>{title}</h1>
+        <p>{intro}</p>
       </div>
       <section className="buyer-status-viewer dashboard-section">
         <div className="supplier-header">
           <div>
             <span className="section-kicker">Purchase Requests</span>
-            <h2>My Purchase Requests</h2>
+            <h2>{listTitle}</h2>
           </div>
           <button type="button" className="btn-sm btn-secondary" onClick={onRefresh} disabled={loading}>
             <RefreshCw size={14} className={loading ? 'spin' : ''} />
@@ -6853,10 +7628,10 @@ const BuyerPRStatusViewer = ({ hasHistory, records, loading, error, onRefresh })
         </div>
         {error && <div className="alert alert-error">{error}</div>}
         {!error && !loading && records.length === 0 && (
-          <div className="empty-state"><ClipboardList size={48} /><h3>No Purchase Requests yet</h3><p>Submitted Purchase Requests will appear here with their live procurement status.</p></div>
+          <div className="empty-state"><ClipboardList size={48} /><h3>{emptyTitle}</h3><p>{emptyText}</p></div>
         )}
         <div className="buyer-status-list">
-          {records.map((record, index) => <BuyerPRStatusCard key={record.id} record={record} defaultOpen={index === 0} />)}
+          {records.map((record, index) => <BuyerPRStatusCard key={record.id} record={record} defaultOpen={openFirst && index === 0} />)}
         </div>
       </section>
     </>
@@ -6950,7 +7725,7 @@ const Supplier = () => {
           <Breadcrumbs items={[{ label: 'Supplier portal', onClick: () => handlePageChange('dashboard') }, { label: SUPPLIER_PAGE_LABELS[currentPage] || currentPage }]} />
         )}
         <ErrorBoundary resetKey={currentPage}>
-        {currentPage === 'dashboard' && <SupplierDashboard supplierId={supplierId} apiBaseUrl={apiBaseUrl} supplierStatus={supplierStatus} onSummary={handleDashboardSummary} />}
+        {currentPage === 'dashboard' && <SupplierDashboard supplierId={supplierId} apiBaseUrl={apiBaseUrl} supplierStatus={supplierStatus} onSummary={handleDashboardSummary} onOpenProfile={() => handlePageChange('profile')} />}
         {currentPage === 'opportunities' && (isApproved ? <ProcurementOpportunities supplierId={supplierId} apiBaseUrl={apiBaseUrl} /> : <SupplierAccessStatus status={supplierStatus} isRejected={isRejected} isCompliance={isCompliance} isPending={isPending} />)}
         {currentPage === 'quotations' && (isApproved ? <MyQuotations supplierId={supplierId} apiBaseUrl={apiBaseUrl} /> : <SupplierAccessStatus status={supplierStatus} isRejected={isRejected} isCompliance={isCompliance} isPending={isPending} />)}
         {currentPage === 'rfqs' && (isApproved ? <SupplierRFQs supplierId={supplierId} apiBaseUrl={apiBaseUrl} onAwaitingCountChange={setRfqsAwaiting} /> :<SupplierAccessStatus status={supplierStatus} isRejected={isRejected} isCompliance={isCompliance} isPending={isPending} />)}
@@ -7340,7 +8115,7 @@ const supplierHeadline = (status, openCount) => {
   return `${open} open ${open === 1 ? 'opportunity matches' : 'opportunities match'} your categories.`
 }
 
-const SupplierDashboard = ({ supplierId, apiBaseUrl, supplierStatus, onSummary }) => {
+const SupplierDashboard = ({ supplierId, apiBaseUrl, supplierStatus, onSummary, onOpenProfile }) => {
   const [summary, setSummary] = React.useState(null)
   const [opportunities, setOpportunities] = React.useState([])
   const [loading, setLoading] = React.useState(true)
@@ -7382,6 +8157,8 @@ const SupplierDashboard = ({ supplierId, apiBaseUrl, supplierStatus, onSummary }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [supplierId, apiBaseUrl, reloadToken])
 
+  const renewals = summary?.document_renewals || []
+
   if (loading) {
     return (
       <div className="supplier-content-inner" aria-busy="true">
@@ -7407,6 +8184,33 @@ const SupplierDashboard = ({ supplierId, apiBaseUrl, supplierStatus, onSummary }
           {loadError}{' '}
           <button type="button" className="link-like" onClick={() => setReloadToken((token) => token + 1)}>Try again</button>
         </div>
+      )}
+
+      {renewals.length > 0 && (
+        <section className={`renewal-banner${renewals.some((item) => item.code === 'expired') ? ' is-expired' : ''}`} aria-labelledby="renewal-banner-title">
+          <AlertTriangle size={18} aria-hidden="true" />
+          <div className="renewal-banner-body">
+            <h2 id="renewal-banner-title">
+              {renewals.some((item) => item.code === 'expired' && item.required && !item.renewal_pending)
+                ? 'An expired document is keeping you out of new RFQs'
+                : 'Renew these documents to keep receiving RFQs'}
+            </h2>
+            <ul>
+              {renewals.map((item) => (
+                <li key={item.document_id}>
+                  <DocumentFlagBadge code={item.code} />{' '}
+                  <strong>{item.document_label}</strong>, valid until {formatValue({ type: 'date' }, item.valid_until)}
+                  {item.renewal_pending && <span className="renewal-pending"> (renewal uploaded, waiting for the BAC)</span>}
+                </li>
+              ))}
+            </ul>
+            {renewals.some((item) => !item.renewal_pending) && onOpenProfile && (
+              <button type="button" className="btn-sm btn-primary" onClick={onOpenProfile}>
+                <FileUp size={14} aria-hidden="true" /> Upload renewal in Company Profile
+              </button>
+            )}
+          </div>
+        </section>
       )}
 
       <div className="supplier-status-card">
@@ -7864,6 +8668,11 @@ const CompanyProfile = ({ supplierId, apiBaseUrl, onStatusChange }) => {
   const [message, setMessage] = React.useState(null)
   const [showResubmitDocuments, setShowResubmitDocuments] = React.useState(false)
   const [resubmitFiles, setResubmitFiles] = React.useState({})
+  // Declared details per document type for the next upload, and their errors.
+  const [uploadDetails, setUploadDetails] = React.useState({})
+  const [uploadDetailErrors, setUploadDetailErrors] = React.useState({})
+  // The document whose renewal is being uploaded.
+  const [renewalDoc, setRenewalDoc] = React.useState(null)
   const [resubmitting, setResubmitting] = React.useState('')
   const [resubmitConfirm, setResubmitConfirm] = React.useState(null)
   const [categoryConfirm, setCategoryConfirm] = React.useState(false)
@@ -7999,13 +8808,23 @@ const CompanyProfile = ({ supplierId, apiBaseUrl, onStatusChange }) => {
     }
   }
 
-  const handleResubmit = async (docType) => {
+  // One upload path for a missing document, a resubmission and a renewal:
+  // the file plus its declared details. Returns the response, or null when
+  // something must be fixed first (the message or field errors say what).
+  const postDocument = async (docType) => {
     const file = resubmitFiles[docType]
-    if (!file) return
+    if (!file) return null
     const check = validateFile(file, UPLOAD_KINDS.SUPPLIER_REQUIREMENT)
     if (!check.ok) {
       setMessage({ type: 'error', text: `${file.name}: ${check.error}` })
-      return
+      return null
+    }
+    const spec = profile?.document_fields?.[docType]
+    const problems = detailProblems(spec, uploadDetails[docType], spec?.label || getSupplierDocumentLabel(docType))
+    setUploadDetailErrors((current) => ({ ...current, [docType]: problems }))
+    if (Object.keys(problems).length) {
+      setMessage({ type: 'error', text: 'Fill in the document details marked below.' })
+      return null
     }
     setResubmitting(docType)
     setMessage(null)
@@ -8013,25 +8832,89 @@ const CompanyProfile = ({ supplierId, apiBaseUrl, onStatusChange }) => {
       const body = new FormData()
       body.append('doc_type', docType)
       body.append('file', file)
+      body.append('details', JSON.stringify(uploadDetails[docType] || {}))
       const response = await apiFetch(`${apiBaseUrl}/api/suppliers/${supplierId}/documents/resubmit/`, { method: 'POST', body })
       const data = await response.json().catch(() => ({}))
-      if (!response.ok) throw new Error(data.error || 'Unable to resubmit document')
-      setProfile((current) => ({
-        ...current,
-        status: data.supplier_status || 'Pending Review',
-        documents: [data.document, ...(current.documents || [])],
-      }))
-      onStatusChange?.(data.supplier_status || 'Pending Review')
+      if (!response.ok) {
+        if (data.field_errors) setUploadDetailErrors((current) => ({ ...current, [docType]: data.field_errors }))
+        throw new Error(data.error || 'Unable to upload the document')
+      }
       setResubmitFiles((current) => ({ ...current, [docType]: null }))
-      setMessage({ type: 'success', text: `Document resubmitted. Your supplier status is now Pending Review.${data.review_email_sent ? ' A confirmation was emailed to you.' : ''}` })
+      setUploadDetails((current) => ({ ...current, [docType]: {} }))
+      return data
     } catch (error) {
       setMessage({ type: 'error', text: error.message })
+      return null
     } finally {
       setResubmitting('')
     }
   }
 
+  // A renewal: a new document with new details, Pending until the BAC
+  // verifies it. The current one stays on file and keeps counting until then.
+  const handleRenewal = async (document) => {
+    const data = await postDocument(document.doc_type)
+    if (!data) return
+    setProfile((current) => ({
+      ...current,
+      documents: [data.document, ...(current.documents || []).map((item) => (
+        item.doc_type === document.doc_type && !item.superseded && item.doc_type !== 'other_eligibility'
+          ? { ...item, superseded: true, replaced_by: data.document.id } : item
+      ))],
+    }))
+    setRenewalDoc(null)
+    const label = getSupplierDocumentLabel(document.doc_type)
+    setMessage({ type: 'success', text: document.validity_flag === 'expired'
+      ? `Renewed ${label} uploaded. The BAC will verify it; until then you are not matched to new opportunities.`
+      : `Renewed ${label} uploaded. The BAC will verify it; your current ${label} stays valid until then.` })
+  }
+
+  const detailFieldsFor = (docType, idPrefix, title) => (
+    <DocumentDetailFields
+      idPrefix={idPrefix}
+      title={title}
+      spec={profile?.document_fields?.[docType]}
+      values={uploadDetails[docType]}
+      errors={uploadDetailErrors[docType]}
+      onChange={(values) => {
+        setUploadDetails((current) => ({ ...current, [docType]: values }))
+        setUploadDetailErrors((current) => ({ ...current, [docType]: {} }))
+      }}
+    />
+  )
+
+  const handleResubmit = async (docType) => {
+    const data = await postDocument(docType)
+    if (!data) return
+    setProfile((current) => ({
+      ...current,
+      status: data.supplier_status || 'Pending Review',
+      documents: [data.document, ...(current.documents || [])],
+    }))
+    onStatusChange?.(data.supplier_status || 'Pending Review')
+    setMessage({ type: 'success', text: `Document resubmitted. Your supplier status is now Pending Review.${data.review_email_sent ? ' A confirmation was emailed to you.' : ''}` })
+  }
+
+  // A required document never uploaded (a supplier the BAC added starts with
+  // none). Same upload endpoint as a resubmission; the account stays in review.
+  const handleUploadMissing = async (docType) => {
+    const data = await postDocument(docType)
+    if (!data) return
+    setProfile((current) => ({
+      ...current,
+      status: data.supplier_status || current.status,
+      documents: [data.document, ...(current.documents || [])],
+      missing_documents: (current.missing_documents || []).filter((key) => key !== docType),
+    }))
+    if (data.supplier_status) onStatusChange?.(data.supplier_status)
+    setMessage({ type: 'success', text: `${getSupplierDocumentLabel(docType)} uploaded. The BAC will verify it.` })
+  }
+
   if (!profile) return <SkeletonRows count={5} />
+
+  const missingDocuments = profile.missing_documents || []
+  // The documents on file now: replaced ones are kept for the record only.
+  const currentDocuments = (profile.documents || []).filter((document) => !document.superseded)
 
   return (
     <div className="supplier-content-inner">
@@ -8094,7 +8977,9 @@ const CompanyProfile = ({ supplierId, apiBaseUrl, onStatusChange }) => {
                     ? 'BAC has requested updates or missing documents. Review the remarks below and resubmit the required materials.'
                     : profile.status === 'Rejected'
                       ? 'Your registration needs attention before it can be approved.'
-                      : 'Your registration is still being reviewed by BAC.'}
+                      : missingDocuments.length > 0
+                        ? 'Upload the documents listed below. The BAC reviews your registration once your documents are in.'
+                        : 'Your registration is still being reviewed by BAC.'}
               </p>
               {profile.review_remarks ? (
                 <div className="message-banner message-error" style={{ marginTop: '0.75rem' }}>
@@ -8104,6 +8989,125 @@ const CompanyProfile = ({ supplierId, apiBaseUrl, onStatusChange }) => {
                 <p className="helper-text" style={{ marginTop: '0.75rem' }}>No BAC remarks yet. You will see follow-up instructions here after review.</p>
               )}
             </div>
+
+            {missingDocuments.length > 0 && (
+              <section className="profile-card profile-missing-documents" aria-labelledby="missing-documents-title" style={{ marginTop: '1rem' }}>
+                <h3 id="missing-documents-title">Documents to upload</h3>
+                <p className="supplier-subtext">
+                  The BAC verifies each document before approving your account. Until then you are not matched to
+                  procurement opportunities or sent RFQs. Accepted files: {acceptedTypesLabel(UPLOAD_KINDS.SUPPLIER_REQUIREMENT)}.
+                </p>
+                <div className="profile-resubmit-list">
+                  {missingDocuments.map((docType) => (
+                    <div className="profile-resubmit-row" key={docType}>
+                      <div><strong>{getSupplierDocumentLabel(docType)}</strong></div>
+                      <input
+                        type="file"
+                        aria-label={`File for ${getSupplierDocumentLabel(docType)}`}
+                        accept={acceptAttr(UPLOAD_KINDS.SUPPLIER_REQUIREMENT)}
+                        onChange={(event) => {
+                          const picked = event.target.files?.[0] || null
+                          if (picked) {
+                            const check = validateFile(picked, UPLOAD_KINDS.SUPPLIER_REQUIREMENT)
+                            if (!check.ok) { setMessage({ type: 'error', text: `${picked.name}: ${check.error}` }); event.target.value = ''; return }
+                          }
+                          setResubmitFiles((current) => ({ ...current, [docType]: picked }))
+                        }}
+                      />
+                      <button
+                        type="button"
+                        className="btn-sm btn-primary"
+                        onClick={() => handleUploadMissing(docType)}
+                        disabled={!resubmitFiles[docType] || resubmitting === docType}
+                        aria-label={`Upload ${getSupplierDocumentLabel(docType)}`}
+                      >
+                        {resubmitting === docType ? 'Uploading...' : 'Upload'}
+                      </button>
+                      {detailFieldsFor(docType, `missing-${docType}`, `${getSupplierDocumentLabel(docType)} details`)}
+                    </div>
+                  ))}
+                </div>
+              </section>
+            )}
+
+            {currentDocuments.length > 0 && (
+              <section className="profile-card profile-documents" aria-labelledby="profile-documents-title">
+                <h3 id="profile-documents-title">Eligibility documents</h3>
+                <p className="supplier-subtext">What you declared for each document. Renew a document before it expires to keep receiving new opportunities.</p>
+                <ul className="profile-document-list">
+                  {currentDocuments.map((document) => {
+                    const spec = profile.document_fields?.[document.doc_type]
+                    const label = spec?.label || getSupplierDocumentLabel(document.doc_type)
+                    const statusMeta = getSupplierDocumentStatusMeta(document.verification_status)
+                    const renewable = ['expired', 'expiring_soon'].includes(document.validity_flag)
+                    return (
+                      <li key={document.id} className="profile-document-item">
+                        <div className="profile-document-head">
+                          <strong>{document.details?.document_title ? `${label}: ${document.details.document_title}` : label}</strong>
+                          <span className="profile-document-badges">
+                            <DocumentFlagBadge code={document.validity_flag} />
+                            <span className={`status-badge ${statusMeta.className}`}>{statusMeta.label}</span>
+                          </span>
+                        </div>
+                        <DeclaredDetails spec={spec} document={document} />
+                        {renewable && (
+                          <button type="button" className="btn-sm btn-primary" onClick={() => { setRenewalDoc(document); setUploadDetailErrors((current) => ({ ...current, [document.doc_type]: {} })) }}
+                            aria-label={`Upload renewal of ${label}`}>
+                            <FileUp size={14} aria-hidden="true" /> Upload renewal
+                          </button>
+                        )}
+                      </li>
+                    )
+                  })}
+                </ul>
+              </section>
+            )}
+
+            {renewalDoc && (() => {
+              const label = getSupplierDocumentLabel(renewalDoc.doc_type)
+              const docType = renewalDoc.doc_type
+              return (
+                <Modal
+                  labelledBy="renewal-title"
+                  overlayClassName="supplier-preview-overlay"
+                  className="supplier-preview-modal modal-md profile-resubmit-card"
+                  onClose={() => setRenewalDoc(null)}
+                  dismissible={resubmitting !== docType}
+                >
+                  <div className="supplier-preview-header">
+                    <div>
+                      <h3 id="renewal-title">Upload renewal: {label}</h3>
+                      <p className="supplier-subtext">
+                        {renewalDoc.validity_flag === 'expired'
+                          ? `Your ${label} expired on ${formatValue({ type: 'date' }, renewalDoc.valid_until)}. Upload the renewed document and its details.`
+                          : `Your ${label} is valid until ${formatValue({ type: 'date' }, renewalDoc.valid_until)}. It stays on file and keeps counting until the BAC verifies the renewal.`}
+                      </p>
+                    </div>
+                    <button type="button" className="icon-action-btn" onClick={() => setRenewalDoc(null)} aria-label="Close renewal">×</button>
+                  </div>
+                  <div className="profile-renewal-body">
+                    <label className="form-field" htmlFor="renewal-file">
+                      <span>Renewed document file<RequiredMark /></span>
+                      <input id="renewal-file" type="file" accept={acceptAttr(UPLOAD_KINDS.SUPPLIER_REQUIREMENT)} onChange={(event) => {
+                        const picked = event.target.files?.[0] || null
+                        if (picked) {
+                          const check = validateFile(picked, UPLOAD_KINDS.SUPPLIER_REQUIREMENT)
+                          if (!check.ok) { setMessage({ type: 'error', text: `${picked.name}: ${check.error}` }); event.target.value = ''; return }
+                        }
+                        setResubmitFiles((current) => ({ ...current, [docType]: picked }))
+                      }} />
+                    </label>
+                    {detailFieldsFor(docType, `renewal-${docType}`, `Details of the renewed ${label}`)}
+                  </div>
+                  <div className="modal-actions">
+                    <button type="button" className="btn btn-secondary" onClick={() => setRenewalDoc(null)} disabled={resubmitting === docType}>Cancel</button>
+                    <button type="button" className="btn btn-primary" onClick={() => handleRenewal(renewalDoc)} disabled={!resubmitFiles[docType] || resubmitting === docType}>
+                      {resubmitting === docType ? 'Uploading...' : 'Upload renewal'}
+                    </button>
+                  </div>
+                </Modal>
+              )
+            })()}
 
             <div className="profile-action-row">
               <button type="button" className="btn btn-primary profile-edit-btn" onClick={startEdit}>
@@ -8119,7 +9123,7 @@ const CompanyProfile = ({ supplierId, apiBaseUrl, onStatusChange }) => {
               <Modal
                 labelledBy="resubmit-documents-title"
                 overlayClassName="supplier-preview-overlay"
-                className="supplier-preview-modal profile-resubmit-card"
+                className="supplier-preview-modal modal-md profile-resubmit-card"
                 onClose={() => setShowResubmitDocuments(false)}
               >
                 <div className="supplier-preview-header"><div><h3 id="resubmit-documents-title">Resubmit Documents</h3><p className="supplier-subtext">Upload corrected or requested documents for BAC review.</p></div><button type="button" className="icon-action-btn" onClick={() => setShowResubmitDocuments(false)} aria-label="Close resubmit documents">×</button></div>
@@ -8145,6 +9149,7 @@ const CompanyProfile = ({ supplierId, apiBaseUrl, onStatusChange }) => {
                             setResubmitFiles((current) => ({ ...current, [document.doc_type]: picked }))
                           }} />
               <button type="button" className="btn-sm btn-primary" onClick={() => setResubmitConfirm({ docType: document.doc_type, fileName: resubmitFiles[document.doc_type]?.name })} disabled={!resubmitFiles[document.doc_type] || resubmitting === document.doc_type}>{resubmitting === document.doc_type ? 'Submitting...' : 'Resubmit'}</button>
+                          {detailFieldsFor(document.doc_type, `resubmit-${document.doc_type}`, `${getSupplierDocumentLabel(document.doc_type)} details`)}
                         </>
                       )}
                     </div>
@@ -8579,6 +9584,7 @@ const AppLayout = () => {
           <Route path="/buyer" element={<Navigate to="/enduser" replace />} />
           <Route path="/supplier" element={<ProtectedRoute requiredRole="supplier" element={<Supplier />} />} />
           <Route path="/supplier/register" element={<SupplierRegistration />} />
+          <Route path="/supplier-invite/:token" element={<SupplierInvitePage />} />
           <Route path="/admin" element={<ProtectedRoute requiredRole="admin" element={<Admin />} />} />
         </Routes>
         </ErrorBoundary>

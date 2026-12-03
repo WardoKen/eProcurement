@@ -40,7 +40,7 @@ async function uploadPr(user) {
   await user.upload(input, pdfFile('pr-2026.pdf'))
   await user.click(screen.getByRole('button', { name: /confirm upload/i }))
   await screen.findByText(/uploaded and its details were extracted/i)
-  await user.click(screen.getByRole('button', { name: /continue reviewing/i }))
+  await user.click(screen.getByRole('button', { name: 'Continue' }))
 }
 
 describe('End User PR upload and review', () => {
@@ -56,7 +56,7 @@ describe('End User PR upload and review', () => {
     ])
     expect(api.find('POST', '/api/pr/')).toHaveLength(0)
     // Saving stays blocked until the declaration is acknowledged.
-    expect(screen.getByRole('button', { name: /save purchase request/i })).toBeDisabled()
+    expect(screen.getByRole('button', { name: /submit purchase request/i })).toBeDisabled()
   })
 
   it('saves the reviewed record only after the declaration is acknowledged', async () => {
@@ -66,7 +66,7 @@ describe('End User PR upload and review', () => {
 
     await uploadPr(user)
     await user.click(screen.getByRole('checkbox', { name: /read and understood this declaration/i }))
-    await user.click(screen.getByRole('button', { name: /save purchase request/i }))
+    await user.click(screen.getByRole('button', { name: /submit purchase request/i }))
 
     await screen.findByText(/purchase request submitted successfully/i)
     const saves = api.find('POST', '/api/pr/')
@@ -84,11 +84,30 @@ describe('End User PR upload and review', () => {
 
     await uploadPr(user)
     await user.click(screen.getByRole('checkbox', { name: /read and understood this declaration/i }))
-    await user.click(screen.getByRole('button', { name: /save purchase request/i }))
+    await user.click(screen.getByRole('button', { name: /submit purchase request/i }))
 
     await waitFor(() => expect(api.find('POST', '/api/pr/')).toHaveLength(1))
     expect(await screen.findByText(/missing signatures: approved by/i)).toBeInTheDocument()
-    expect(screen.getByDisplayValue('Cebu Technological University')).toBeInTheDocument()
+    expect(screen.getByText('pr-2026.pdf')).toBeInTheDocument()
+    expect(screen.getByRole('checkbox', { name: /read and understood this declaration/i })).toBeChecked()
+  })
+
+  it('shows the End User their document and the submission step, not the extracted details', async () => {
+    signIn(buyerUser)
+    installApi(routes)
+    const { user } = renderAt('/enduser')
+
+    await uploadPr(user)
+
+    expect(screen.getByTitle('Uploaded Purchase Request document')).toBeInTheDocument()
+    expect(screen.getByText('Submission Check')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /submit purchase request/i })).toBeInTheDocument()
+    // No extracted fields, items, signature results or raw OCR text.
+    expect(screen.queryByDisplayValue('Cebu Technological University')).not.toBeInTheDocument()
+    expect(screen.queryByText('Laptop, 16GB RAM')).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: /purchase request details/i })).not.toBeInTheDocument()
+    expect(screen.queryByText('Signature Validation')).not.toBeInTheDocument()
+    expect(screen.queryByText(/ocr raw text/i)).not.toBeInTheDocument()
   })
 
   it('a signature marked "Please confirm" blocks the save until the reviewer confirms it', async () => {
@@ -125,15 +144,16 @@ describe('End User PR upload and review', () => {
     const { user } = renderAt('/enduser')
 
     await uploadPr(user)
-    expect(screen.getAllByText('Please Confirm').length).toBeGreaterThan(0)
+    expect(screen.getByText('Signature Validation')).toBeInTheDocument()
+    expect(screen.getByText(/please confirm this signature/i)).toBeInTheDocument()
     expect(screen.getByText(/too faint or small to be sure/i)).toBeInTheDocument()
     await user.click(screen.getByRole('checkbox', { name: /read and understood this declaration/i }))
     // Declaration alone is not enough: the uncertain signature is unconfirmed.
-    expect(screen.getByRole('button', { name: /save purchase request/i })).toBeDisabled()
+    expect(screen.getByRole('button', { name: /submit purchase request/i })).toBeDisabled()
     expect(screen.getByText(/confirm 1 marked "please confirm"/i)).toBeInTheDocument()
 
     await user.click(screen.getByRole('checkbox', { name: /i checked the document: funds available is signed/i }))
-    const save = screen.getByRole('button', { name: /save purchase request/i })
+    const save = screen.getByRole('button', { name: /submit purchase request/i })
     expect(save).toBeEnabled()
     await user.click(save)
 
@@ -186,7 +206,7 @@ describe('End User PR upload and review', () => {
     expect(screen.getByText(/1 to be verified by the bac/i)).toBeInTheDocument()
     expect(screen.getAllByText(/the bac will check this signature/i).length).toBeGreaterThan(0)
     await user.click(screen.getByRole('checkbox', { name: /read and understood this declaration/i }))
-    const save = screen.getByRole('button', { name: /save purchase request/i })
+    const save = screen.getByRole('button', { name: /submit purchase request/i })
     expect(save).toBeEnabled()
     await user.click(save)
 
@@ -206,6 +226,6 @@ describe('End User PR upload and review', () => {
     expect(screen.getByText(/only the bac can override a blank signature/i)).toBeInTheDocument()
     expect(screen.queryByRole('checkbox', { name: /funds available is signed/i })).not.toBeInTheDocument()
     await user.click(screen.getByRole('checkbox', { name: /read and understood this declaration/i }))
-    expect(screen.getByRole('button', { name: /save purchase request/i })).toBeDisabled()
+    expect(screen.getByRole('button', { name: /submit purchase request/i })).toBeDisabled()
   })
 })

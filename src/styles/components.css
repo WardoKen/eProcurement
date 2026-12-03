@@ -618,7 +618,9 @@ tr.row-detail:hover > td { background: var(--sunk); }
 .helper-text, .field-hint { margin: 0; color: var(--ink-2); font-size: 12.5px; line-height: 1.45; }
 .required-mark { color: var(--danger); font-weight: 700; }
 .required-legend { margin: 0 0 var(--s-3); color: var(--ink-2); font-size: 12.5px; }
-.field-error { margin: 0; color: var(--danger); font-size: 12.5px; font-weight: 600; }
+.field-error { display: flex; align-items: flex-start; gap: 6px; margin: 0; color: var(--danger); font-size: 12.5px; font-weight: 600; }
+/* Icon beside the message, centred on its first line. */
+.field-error > svg { flex: none; margin-top: calc((1lh - 14px) / 2); }
 
 .form-actions {
   display: flex;
@@ -679,6 +681,31 @@ tr.row-detail:hover > td { background: var(--sunk); }
 
 .ds-modal-content:focus { outline: none; }
 
+/* Standard dialog sizes. Every dialog takes one of these instead of its own width.
+     (default)    540px  confirmations and short prompts
+     .modal-md    760px  forms and short lists
+     .modal-lg   1200px  documents, imports and wide tables
+     .modal-sheet        full screen, for reviewing a whole record */
+:root { --modal-sm: 540px; --modal-md: 760px; --modal-lg: 1200px; --modal-sheet: 1600px; }
+
+.ds-modal-content.modal-md { width: 100%; max-width: var(--modal-md); }
+.ds-modal-content.modal-lg { width: 100%; max-width: var(--modal-lg); }
+
+:is(.modal-overlay, .supplier-preview-overlay):has(> .modal-sheet) { padding: 12px; align-items: stretch; }
+.ds-modal-content.modal-sheet {
+  width: min(var(--modal-sheet), 100%);
+  max-width: none;
+  height: calc(100vh - 24px);
+  height: calc(100dvh - 24px);
+  max-height: none;
+  margin: 0 auto;
+}
+
+@media (max-width: 720px) {
+  :is(.modal-overlay, .supplier-preview-overlay):has(> .modal-sheet) { padding: 0; }
+  .ds-modal-content.modal-sheet { height: 100vh; height: 100dvh; border-radius: 0; }
+}
+
 .modal-header, .supplier-preview-header {
   position: sticky;
   top: 0;
@@ -724,7 +751,11 @@ tr.row-detail:hover > td { background: var(--sunk); }
   border-left: 4px solid var(--marigold);
   background: var(--marigold-wash);
   color: var(--ink);
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s-2);
 }
+.confirm-consequence > svg { flex: none; margin-top: calc((1lh - 16px) / 2); }
 .confirm-dialog.tone-danger .confirm-consequence { border-left-color: var(--danger); background: var(--danger-wash); }
 
 /* ── Empty, loading and error states ─────────────────────────────────────── */
@@ -1238,7 +1269,6 @@ tr.is-added-item > td { background: var(--jade-wash); }
 .pr-review-split.is-doc-hidden > .pr-review-preview-pane { display: none; }
 .pr-sheet-actions { display: flex; align-items: center; gap: var(--s-2); margin-left: auto; }
 
-.change-history-modal { width: min(1240px, 100%); max-width: none; }
 .change-history-shell { overflow-x: auto; }
 .change-history-table { width: 100%; min-width: 900px; table-layout: fixed; }
 .change-history-table .col-field { width: 16%; }
@@ -1318,7 +1348,6 @@ tr.is-added-item > td { background: var(--jade-wash); }
 }
 
 /* Possible contract splitting */
-.splitting-dialog { width: min(640px, 100%); }
 .splitting-dialog .table-shell { margin: var(--s-3) 0; overflow-x: auto; }
 .splitting-table { width: 100%; }
 .splitting-table :is(th, td) { padding: var(--s-2) var(--s-3); text-align: left; }
@@ -1352,3 +1381,106 @@ tr.is-added-item > td { background: var(--jade-wash); }
 }
 .splitting-flag.is-linked { border-color: var(--marigold); background: transparent; }
 .rfq-mgmt-supplier-cell { display: grid; justify-items: start; gap: 4px; }
+
+/* ─── Structured eligibility documents ─────────────────────────────────────
+   Validity badges, the supplier's detail fields, the declared-details list
+   and the BAC's side-by-side check (components/DocumentDetails.jsx). */
+.doc-flag {
+  display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border: 1px solid transparent; border-radius: 999px;
+  font-size: 12px; font-weight: 650; line-height: 1.4; white-space: nowrap;
+}
+.doc-flag--expired { background: var(--danger-wash); color: var(--danger); border-color: color-mix(in oklch, var(--danger) 35%, transparent); }
+.doc-flag--expiring { background: var(--marigold-wash); color: var(--marigold-ink); border-color: color-mix(in oklch, var(--marigold) 60%, transparent); }
+.doc-flag--missing { background: transparent; color: var(--ink-2); border-color: var(--rule); }
+.doc-flag--replaced { background: var(--sunk); color: var(--ink-3); }
+.doc-flag-list { display: inline-flex; flex-wrap: wrap; gap: var(--s-1); }
+
+.doc-detail-fields { margin: var(--s-3) 0 0; padding: var(--s-3); border: 1px solid var(--rule); border-radius: var(--radius-control); background: var(--surface); min-width: 0; }
+.doc-detail-fields legend { padding: 0 var(--s-1); font-size: 13px; font-weight: 650; color: var(--ink-2); }
+.doc-detail-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: var(--s-2) var(--s-3); }
+.doc-detail-grid .form-field { display: grid; gap: 4px; margin: 0; font-size: 13px; }
+.doc-detail-grid input { width: 100%; min-width: 0; }
+.optional-tag { color: var(--ink-3); font-weight: 400; }
+
+.doc-declared { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--s-2) var(--s-3); margin: var(--s-2) 0 0; }
+.doc-declared div { min-width: 0; }
+.doc-declared dt { font-size: 12px; color: var(--ink-3); }
+.doc-declared dd { margin: 0; font-size: 13px; font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
+.doc-legacy-note { margin: var(--s-2) 0 0; padding: var(--s-2) var(--s-3); border-left: 3px solid var(--rule); background: var(--sunk); color: var(--ink-2); font-size: 13px; font-style: italic; }
+
+.doc-warning-summary, .match-doc-flags { list-style: none; margin: var(--s-2) 0 0; padding: 0; display: grid; gap: 4px; }
+.doc-warning-summary li { display: flex; gap: 6px; align-items: flex-start; color: var(--marigold-ink); font-size: 13px; }
+.doc-warning-summary svg { flex: none; margin-top: 3px; }
+.match-doc-flags li { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 13px; color: var(--ink-2); }
+.doc-verify-hint { margin: var(--s-2) 0 0; font-size: 12px; color: var(--ink-3); }
+.supplier-document-badges { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--s-1); }
+.supplier-document-card.is-superseded { opacity: .72; border-style: dashed; }
+
+/* The BAC's side-by-side check: file on the left, declared details on the right. */
+.doc-check-layout { display: grid; grid-template-columns: minmax(0, 3fr) minmax(320px, 2fr); gap: var(--s-4); align-items: start; }
+.doc-check-preview { min-width: 0; }
+.doc-check-preview :is(iframe, img, embed, object) { width: 100%; min-height: 68vh; border: 1px solid var(--rule); border-radius: var(--radius-control); }
+.doc-check-side { display: grid; gap: var(--s-2); max-height: 76vh; overflow-y: auto; padding-right: var(--s-1); }
+.doc-check-side h4 { margin: 0; font-size: 15px; }
+.doc-check-panel { display: grid; gap: var(--s-3); }
+.doc-check-flags, .doc-check-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-2); }
+.doc-check-flag { display: flex; gap: 6px; align-items: flex-start; padding: var(--s-2); border-radius: var(--radius-control); font-size: 13px; background: var(--marigold-wash); color: var(--marigold-ink); }
+.doc-check-flag svg { flex: none; margin-top: 2px; }
+.doc-check-flag--expired { background: var(--danger-wash); color: var(--danger); }
+.doc-check-flag--no_validity_date { background: var(--sunk); color: var(--ink-2); }
+.doc-check-row { display: grid; gap: 6px; padding: var(--s-2) var(--s-3); border: 1px solid var(--rule); border-left-width: 4px; border-radius: var(--radius-control); background: var(--surface); }
+.doc-check-row.is-match { border-left-color: var(--jade); }
+.doc-check-row.is-mismatch { border-left-color: var(--danger); background: color-mix(in oklch, var(--danger-wash) 45%, var(--surface)); }
+.doc-check-field { display: grid; gap: 2px; }
+.doc-check-label { font-size: 12px; color: var(--ink-3); }
+.doc-check-field strong { overflow-wrap: anywhere; }
+.doc-check-buttons { display: flex; flex-wrap: wrap; gap: var(--s-1); }
+.doc-check-btn { display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--rule); background: var(--surface); color: var(--ink-2); }
+.doc-check-btn.match.selected { background: var(--jade); border-color: var(--jade); color: var(--on-jade); }
+.doc-check-btn.mismatch.selected { background: var(--danger); border-color: var(--danger); color: #fff; }
+.doc-check-note input { width: 100%; font-size: 13px; }
+.doc-check-correct { display: grid; gap: 4px; padding-top: var(--s-2); border-top: 1px solid var(--rule); }
+.doc-check-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); padding-top: var(--s-2); border-top: 1px solid var(--rule); }
+.doc-check-actions .field-hint { flex-basis: 100%; margin: 0; }
+@media (max-width: 900px) {
+  .doc-check-layout { grid-template-columns: minmax(0, 1fr); }
+  .doc-check-side { max-height: none; overflow: visible; }
+  .doc-check-preview :is(iframe, img, embed, object) { min-height: 50vh; }
+}
+
+/* Matching: Approved suppliers left out because of their documents. */
+.match-excluded { margin-top: var(--s-3); padding: var(--s-2) var(--s-3); border: 1px dashed var(--rule-strong, var(--rule)); border-radius: var(--radius-control); background: var(--sunk); }
+.match-excluded summary { cursor: pointer; font-weight: 650; color: var(--ink-2); }
+.match-excluded ul { list-style: none; margin: var(--s-2) 0 0; padding: 0; display: grid; gap: var(--s-2); }
+.match-excluded li { display: grid; gap: 2px; font-size: 13px; }
+.match-excluded li span { color: var(--danger); }
+
+/* Admin dashboard: documents expiring within 30 days. */
+.dash-expiring { margin: var(--s-4) 0; padding: var(--s-3) var(--s-4); border-left: 4px solid var(--marigold); background: var(--marigold-wash); border-radius: var(--radius-control); }
+.dash-expiring h2 { margin: 0 0 4px; font-size: var(--text-section, 18px); }
+.dash-expiring-list { list-style: none; margin: var(--s-2) 0 0; padding: 0; display: grid; gap: 6px; }
+.dash-expiring-list li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); font-size: 14px; }
+
+/* Supplier dashboard: renew expired or expiring documents. */
+.renewal-banner { display: flex; gap: var(--s-3); align-items: flex-start; margin: 0 0 var(--s-4); padding: var(--s-3) var(--s-4); border-left: 4px solid var(--marigold); background: var(--marigold-wash); color: var(--ink); border-radius: var(--radius-control); }
+.renewal-banner.is-expired { border-left-color: var(--danger); background: var(--danger-wash); }
+.renewal-banner > svg { flex: none; margin-top: 3px; color: var(--marigold-ink); }
+.renewal-banner.is-expired > svg { color: var(--danger); }
+.renewal-banner h2 { margin: 0 0 var(--s-1); font-size: 16px; }
+.renewal-banner ul { margin: 0 0 var(--s-2); padding-left: 0; list-style: none; display: grid; gap: 4px; font-size: 14px; }
+.renewal-banner .btn-sm { display: inline-flex; align-items: center; gap: 6px; }
+.renewal-pending { color: var(--ink-3); }
+
+/* Company Profile: documents on file and renewal. */
+.profile-documents { margin-top: var(--s-4); }
+.profile-document-list { list-style: none; margin: var(--s-3) 0 0; padding: 0; display: grid; gap: var(--s-3); }
+.profile-document-item { display: grid; gap: var(--s-2); justify-items: start; padding: var(--s-3); border: 1px solid var(--rule); border-radius: var(--radius-control); background: var(--surface); }
+.profile-document-item .doc-declared { width: 100%; margin: 0; }
+.profile-document-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-2); width: 100%; }
+.profile-document-badges { display: inline-flex; flex-wrap: wrap; gap: var(--s-1); align-items: center; }
+.profile-document-item .btn-sm { display: inline-flex; align-items: center; gap: 6px; }
+.profile-renewal-body { display: grid; gap: var(--s-3); padding: var(--s-3) 0; }
+.profile-renewal-body .form-field { display: grid; gap: 4px; }
+.review-doc-details { color: var(--ink-3); font-size: 13px; }
+/* "Check details" is longer than the old "Preview" label. */
+.supplier-review-modal .supplier-document-actions .document-preview-btn { width: auto; padding-inline: 12px; white-space: nowrap; }

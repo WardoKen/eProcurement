@@ -2,6 +2,78 @@ from django.db import models
 from django.utils import timezone
 
 
+class SoftDeleteQuerySet(models.QuerySet):
+    def alive(self):
+        return self.filter(is_deleted=False)
+
+    def deleted(self):
+        return self.filter(is_deleted=True)
+
+
+class SoftDeleteManager(models.Manager.from_queryset(SoftDeleteQuerySet)):
+    """Default manager: hides soft-deleted rows. ``all_objects`` sees them all.
+
+    Forward foreign keys (``rfq.purchase_request``) use Django's plain base
+    manager, so history that points at a deleted record still resolves it.
+    """
+
+    def get_queryset(self):
+        return super().get_queryset().filter(is_deleted=False)
+
+
+AllObjectsManager = models.Manager.from_queryset(SoftDeleteQuerySet)
+
+
+class SoftDeleteModel(models.Model):
+    """Records are never removed: a delete sets these fields, with a reason.
+
+    Every soft delete and restore is also written to ``AuditLog``.
+    """
+
+    is_deleted = models.BooleanField(default=False, db_index=True)
+    deleted_at = models.DateTimeField(null=True, blank=True)
+    deleted_by = models.ForeignKey('User', on_delete=models.PROTECT, null=True, blank=True, related_name='+')
+    delete_reason = models.TextField(blank=True)
+
+    objects = SoftDeleteManager()
+    all_objects = AllObjectsManager()
+
+    class Meta:
+        abstract = True
+
+    SOFT_DELETE_FIELDS = ['is_deleted', 'deleted_at', 'deleted_by', 'delete_reason']
+
+    def soft_delete(self, user, reason, when=None):
+        self.is_deleted = True
+        self.deleted_at = when or timezone.now()
+        self.deleted_by = user
+        self.delete_reason = reason
+        self.save(update_fields=self.SOFT_DELETE_FIELDS)
+
+    def restore(self):
+        self.is_deleted = False
+        self.deleted_at = None
+        self.deleted_by = None
+        self.delete_reason = ''
+        self.save(update_fields=self.SOFT_DELETE_FIELDS)
+
+    def delete(self, *args, **kwargs):
+        raise PermissionError(
+            f'{type(self).__name__} records are never removed. Use soft_delete() with a reason.'
+        )
+
+
+class DeactivationFields(models.Model):
+    """Accounts are deactivated, never deleted."""
+
+    deactivated_at = models.DateTimeField(null=True, blank=True)
+    deactivated_by = models.ForeignKey('User', on_delete=models.PROTECT, null=True, blank=True, related_name='+')
+    deactivation_reason = models.TextField(blank=True)
+
+    class Meta:
+        abstract = True
+
+
 class Role(models.Model):
     name = models.CharField(max_length=50, unique=True)
     description = models.CharField(max_length=255, blank=True)
@@ -11,7 +83,7 @@ class Role(models.Model):
         return self.name
 
 
-class User(models.Model):
+class User(DeactivationFields):
     username = models.CharField(max_length=255, unique=True)
     password_hash = models.CharField(max_length=255)
     full_name = models.CharField(max_length=255, blank=True)
@@ -67,7 +139,18 @@ class Category(models.Model):
         return self.name
 
 
-class Supplier(models.Model):
+class Supplier(SoftDeleteModel, DeactivationFields):
+    # How the supplier record was created. Every source goes through the same
+    # BAC document verification and approval before it can be matched.
+    SOURCE_SELF_REGISTERED = 'self_registered'
+    SOURCE_BAC_ENCODED = 'bac_encoded'
+    SOURCE_BAC_IMPORTED = 'bac_imported'
+    SOURCE_CHOICES = [
+        (SOURCE_SELF_REGISTERED, 'Self-registered'),
+        (SOURCE_BAC_ENCODED, 'Encoded by BAC'),
+        (SOURCE_BAC_IMPORTED, 'Imported by BAC'),
+    ]
+
     company_name = models.CharField(max_length=255)
     business_type = models.CharField(max_length=50, default='Sole Proprietorship')
     business_address = models.TextField(blank=True)
@@ -81,11 +164,41 @@ class Supplier(models.Model):
     email = models.CharField(max_length=255, blank=True)
     status = models.CharField(max_length=50, default='Pending Review')
     review_remarks = models.TextField(blank=True)
+    philgeps_no = models.CharField(max_length=100, blank=True)
+    source = models.CharField(max_length=20, choices=SOURCE_CHOICES, default=SOURCE_SELF_REGISTERED)
+    # Deactivated suppliers keep their history but cannot sign in, are not
+    # matched and receive no RFQs.
+    is_active = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
     def __str__(self):
         return self.company_name
+
+
+class SupplierInvitation(models.Model):
+    """A one-time link inviting a BAC-added supplier to claim their account.
+
+    Same token scheme as ``PasswordResetToken``: only a sha256 digest of the
+    random raw token is stored. Resending revokes every earlier open
+    invitation for the supplier, so only the newest email's link works.
+    """
+
+    supplier = models.ForeignKey(Supplier, on_delete=models.CASCADE, related_name='invitations')
+    email = models.CharField(max_length=255)
+    token_hash = models.CharField(max_length=64, unique=True)
+    created_by = models.ForeignKey('User', on_delete=models.SET_NULL, null=True, blank=True, related_name='supplier_invitations_sent')
+    created_at = models.DateTimeField(auto_now_add=True)
+    expires_at = models.DateTimeField()
+    accepted_at = models.DateTimeField(null=True, blank=True)
+    # Set when a newer invitation replaced this one.
+    revoked_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ['-created_at', '-id']
+
+    def __str__(self):
+        return f"SupplierInvitation(supplier={self.supplier_id}, accepted={bool(self.accepted_at)})"
 
 
 class SupplierCategory(models.Model):
@@ -100,13 +213,29 @@ class SupplierCategory(models.Model):
         return f"{self.supplier.company_name} - {self.category.name}"
 
 
-class SupplierDocument(models.Model):
-    supplier = models.ForeignKey(Supplier, on_delete=models.CASCADE, related_name='documents')
+class SupplierDocument(SoftDeleteModel):
+    # Types that hold several files side by side; none replaces another.
+    MULTI_FILE_TYPES = ('other_eligibility', 'other_eligibility_requirement')
+
+    supplier = models.ForeignKey(Supplier, on_delete=models.PROTECT, related_name='documents')
     doc_type = models.CharField(max_length=100)
     filename = models.CharField(max_length=512)
     original_name = models.CharField(max_length=512, blank=True)
     verification_status = models.CharField(max_length=32, default='Pending')
     uploaded_at = models.DateTimeField(auto_now_add=True)
+    # Set when the supplier resubmits this document type: the older row and
+    # its file are kept, only marked as replaced.
+    superseded_by = models.ForeignKey('self', on_delete=models.PROTECT, null=True, blank=True, related_name='+')
+    superseded_at = models.DateTimeField(null=True, blank=True)
+    # What the supplier declared about the document (fields per type in
+    # api/document_fields.py). Empty for documents uploaded before details
+    # were asked for.
+    details = models.JSONField(default=dict, blank=True)
+    # Copied from details (or corrected by the BAC) so expiry can be queried.
+    valid_until = models.DateField(null=True, blank=True, db_index=True)
+    # The BAC's comparison of each declared field with the file:
+    # {field: {result: 'match' | 'mismatch', note, checked_by, checked_at}}.
+    field_checks = models.JSONField(default=dict, blank=True)
 
     def __str__(self):
         return f"{self.supplier.company_name} - {self.doc_type}"
@@ -128,21 +257,30 @@ class SupplierChangeLog(models.Model):
     return to Pending Review and the BAC's own decisions). Rows written by
     one save share ``changed_at`` so they read as one change set. Rows are
     never updated or deleted (the model, its queryset and the Django admin all
-    refuse); they go away only if the supplier itself is deleted.
+    refuse). Suppliers are only soft-deleted, so the history always stays.
     """
 
     EVENT_FIELD_EDIT = 'field_edit'
     EVENT_CATEGORIES = 'categories_changed'
     EVENT_DOCUMENT = 'document_resubmitted'
     EVENT_STATUS = 'status_changed'
+    # Account events for suppliers the BAC adds (encoded or imported). They
+    # are history, not profile changes awaiting review.
+    EVENT_ADDED_BY_BAC = 'added_by_bac'
+    EVENT_INVITATION_SENT = 'invitation_sent'
+    EVENT_INVITATION_ACCEPTED = 'invitation_accepted'
+    ACCOUNT_EVENTS = (EVENT_ADDED_BY_BAC, EVENT_INVITATION_SENT, EVENT_INVITATION_ACCEPTED)
     EVENT_CHOICES = [
         (EVENT_FIELD_EDIT, 'Profile field edited'),
         (EVENT_CATEGORIES, 'Categories changed'),
         (EVENT_DOCUMENT, 'Document resubmitted'),
         (EVENT_STATUS, 'Status changed'),
+        (EVENT_ADDED_BY_BAC, 'Added by BAC'),
+        (EVENT_INVITATION_SENT, 'Invitation sent'),
+        (EVENT_INVITATION_ACCEPTED, 'Invitation accepted'),
     ]
 
-    supplier = models.ForeignKey(Supplier, on_delete=models.CASCADE, related_name='change_logs')
+    supplier = models.ForeignKey(Supplier, on_delete=models.PROTECT, related_name='change_logs')
     event_type = models.CharField(max_length=24, choices=EVENT_CHOICES)
     field_name = models.CharField(max_length=64, blank=True)
     old_value = models.TextField(blank=True)
@@ -175,7 +313,7 @@ class SupplierChangeLog(models.Model):
         return f"Supplier {self.supplier_id} {self.event_type} {self.field_name} by {self.changed_by_username}"
 
 
-class PurchaseRequest(models.Model):
+class PurchaseRequest(SoftDeleteModel):
     STATUS_UPLOADED = 'uploaded'
     STATUS_IN_REVIEW = 'in_review'
     STATUS_MATCHED = 'matched'
@@ -250,7 +388,7 @@ class PurchaseRequest(models.Model):
                 if update_fields is None or name in update_fields
             ]
             if guarded:
-                stored = type(self).objects.filter(pk=self.pk).values(*guarded).first() or {}
+                stored = type(self).all_objects.filter(pk=self.pk).values(*guarded).first() or {}
                 for name in guarded:
                     if stored.get(name) not in (None, '') and stored.get(name) != getattr(self, name):
                         raise ValueError(f'PurchaseRequest.{name} is write-once and cannot be changed.')
@@ -362,8 +500,8 @@ class BACNotificationSettings(models.Model):
         return f"BAC Notification Settings ({self.key})"
 
 
-class PurchaseRequestItem(models.Model):
-    purchase_request = models.ForeignKey(PurchaseRequest, related_name="line_items", on_delete=models.CASCADE)
+class PurchaseRequestItem(SoftDeleteModel):
+    purchase_request = models.ForeignKey(PurchaseRequest, related_name="line_items", on_delete=models.PROTECT)
     stock_property_no = models.CharField(max_length=100, blank=True, null=True)
     unit = models.CharField(max_length=50, blank=True, null=True)
     item_description = models.TextField(blank=True)
@@ -391,14 +529,14 @@ class PRPostingLog(models.Model):
     the system wrote (a PR taken down because its status left the postable
     statuses, or the one-time migration of the old automatic posting stamps)
     rather than a BAC user's explicit action. Rows are never updated or
-    deleted; they go away only with the PR itself.
+    deleted, and PRs are only soft-deleted, so the history always stays.
     """
 
     ACTION_POSTED = 'posted'
     ACTION_UNPOSTED = 'unposted'
     ACTION_CHOICES = [(ACTION_POSTED, 'Posted'), (ACTION_UNPOSTED, 'Unposted')]
 
-    pr = models.ForeignKey(PurchaseRequest, on_delete=models.CASCADE, related_name='posting_logs')
+    pr = models.ForeignKey(PurchaseRequest, on_delete=models.PROTECT, related_name='posting_logs')
     action = models.CharField(max_length=10, choices=ACTION_CHOICES)
     reason = models.TextField(blank=True)
     automatic = models.BooleanField(default=False)
@@ -440,8 +578,8 @@ class PRAuditLog(models.Model):
     One row per changed field (``field_edit``), plus one row per line item
     added or removed during review. Rows are written inside the same
     transaction as the edit they describe and are never updated or deleted
-    (the model, its queryset and the Django admin all refuse). They go away
-    only if the Purchase Request itself is deleted.
+    (the model, its queryset and the Django admin all refuse). PRs are only
+    soft-deleted, so the history always stays.
 
     ``item`` keeps the line item's id even after that item is removed
     (``db_constraint=False`` + ``DO_NOTHING``), so history for a removed item
@@ -459,7 +597,7 @@ class PRAuditLog(models.Model):
         (EVENT_ITEM_REMOVED, 'Item removed'),
     ]
 
-    pr = models.ForeignKey(PurchaseRequest, on_delete=models.CASCADE, related_name='audit_logs')
+    pr = models.ForeignKey(PurchaseRequest, on_delete=models.PROTECT, related_name='audit_logs')
     item = models.ForeignKey(
         PurchaseRequestItem, on_delete=models.DO_NOTHING, db_constraint=False,
         null=True, blank=True, related_name='+',
@@ -493,7 +631,7 @@ class PRAuditLog(models.Model):
         return f"PR {self.pr_id} {self.event_type} {self.field_name} by {self.edited_by_username}"
 
 
-class Quotation(models.Model):
+class Quotation(SoftDeleteModel):
     # No "awarded" status: evaluation and award are out of eProcure's scope.
     STATUS_DRAFT = 'draft'
     STATUS_SUBMITTED = 'submitted'
@@ -507,8 +645,8 @@ class Quotation(models.Model):
         (STATUS_REJECTED, 'Rejected'),
     ]
 
-    supplier = models.ForeignKey(Supplier, on_delete=models.CASCADE, related_name='quotations')
-    purchase_request = models.ForeignKey(PurchaseRequest, on_delete=models.CASCADE, related_name='quotations')
+    supplier = models.ForeignKey(Supplier, on_delete=models.PROTECT, related_name='quotations')
+    purchase_request = models.ForeignKey(PurchaseRequest, on_delete=models.PROTECT, related_name='quotations')
     # ``rfq`` may be null for legacy quotations. Included in the uniqueness key so
     # a supplier can quote separately for each category-group RFQ on one PR.
     rfq = models.ForeignKey('RFQ', on_delete=models.SET_NULL, null=True, blank=True, related_name='quotations')
@@ -562,7 +700,7 @@ class Notification(models.Model):
         ordering = ['-created_at']
 
 
-class RFQ(models.Model):
+class RFQ(SoftDeleteModel):
     STATUS_DRAFT = 'draft'
     STATUS_SENT = 'sent'
     STATUS_QUOTATION_RECEIVED = 'quotation_received'
@@ -608,7 +746,7 @@ class RFQ(models.Model):
     # as the Quotation No.) is only assigned when the BAC issues the RFQ, so a
     # preview never consumes a number.
     rfq_no = models.CharField(max_length=64, unique=True, null=True, blank=True)
-    purchase_request = models.ForeignKey(PurchaseRequest, on_delete=models.CASCADE, related_name='rfqs')
+    purchase_request = models.ForeignKey(PurchaseRequest, on_delete=models.PROTECT, related_name='rfqs')
     # The procurement category group this RFQ serves. A mixed-category PR produces
     # one RFQ per (supplier, category); the RFQ only ever contains that category's
     # items (see ``RFQItem``). Null only for pre-migration RFQs.
@@ -618,7 +756,7 @@ class RFQ(models.Model):
     # Null for a manual / unregistered supplier - that supplier has no eProcure
     # account. Its name lives in ``manual_supplier_name`` as internal metadata
     # only and never appears in the generated RFQ PDF.
-    supplier = models.ForeignKey(Supplier, on_delete=models.CASCADE, null=True, blank=True, related_name='rfqs')
+    supplier = models.ForeignKey(Supplier, on_delete=models.PROTECT, null=True, blank=True, related_name='rfqs')
     manual_supplier_name = models.CharField(max_length=255, blank=True)
     delivery_method = models.CharField(max_length=20, choices=DELIVERY_METHOD_CHOICES, default=DELIVERY_SYSTEM)
     created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name='created_rfqs')
@@ -692,3 +830,116 @@ class RFQItem(models.Model):
 
     def __str__(self):
         return f"{self.rfq_id} - item {self.purchase_request_item_id}"
+
+
+class AuditLogQuerySet(models.QuerySet):
+    def update(self, **kwargs):
+        raise PermissionError('Audit log entries are append-only and cannot be updated.')
+
+    def delete(self):
+        raise PermissionError('Audit log entries are append-only and cannot be deleted.')
+
+
+class AuditLog(models.Model):
+    """The system-wide, append-only, tamper-evident audit trail.
+
+    Written only through ``api.audit.record``. Each row's ``row_hash`` is a
+    SHA-256 over its own fields and the previous row's hash, so changing or
+    removing any row breaks the chain from that row on (see
+    ``api.audit.verify_audit_chain`` and ``manage.py verify_audit_log``).
+    The older, narrower logs (PRAuditLog, PRPostingLog, SupplierChangeLog)
+    are kept as they are; this log adds to them.
+    """
+
+    ACTION_CREATED = 'created'
+    ACTION_UPDATED = 'updated'
+    ACTION_DELETED = 'deleted'
+    ACTION_RESTORED = 'restored'
+    ACTION_DEACTIVATED = 'deactivated'
+    ACTION_REACTIVATED = 'reactivated'
+    ACTION_APPROVED = 'approved'
+    ACTION_REJECTED = 'rejected'
+    ACTION_STATUS_CHANGED = 'status_changed'
+    ACTION_SUBMITTED = 'submitted'
+    ACTION_SENT = 'sent'
+    ACTION_GENERATED = 'generated'
+    ACTION_POSTED = 'posted'
+    ACTION_UNPOSTED = 'unposted'
+    ACTION_LOGIN = 'login'
+    ACTION_LOGIN_FAILED = 'login_failed'
+    ACTION_LOGOUT = 'logout'
+    ACTION_PASSWORD_RESET = 'password_reset'
+    ACTION_EXPORTED = 'exported'
+    ACTION_CHOICES = [
+        (ACTION_CREATED, 'Created'),
+        (ACTION_UPDATED, 'Updated'),
+        (ACTION_DELETED, 'Deleted'),
+        (ACTION_RESTORED, 'Restored'),
+        (ACTION_DEACTIVATED, 'Deactivated'),
+        (ACTION_REACTIVATED, 'Reactivated'),
+        (ACTION_APPROVED, 'Approved'),
+        (ACTION_REJECTED, 'Rejected'),
+        (ACTION_STATUS_CHANGED, 'Status changed'),
+        (ACTION_SUBMITTED, 'Submitted'),
+        (ACTION_SENT, 'Sent'),
+        (ACTION_GENERATED, 'Generated'),
+        (ACTION_POSTED, 'Posted'),
+        (ACTION_UNPOSTED, 'Unposted'),
+        (ACTION_LOGIN, 'Signed in'),
+        (ACTION_LOGIN_FAILED, 'Sign-in failed'),
+        (ACTION_LOGOUT, 'Signed out'),
+        (ACTION_PASSWORD_RESET, 'Password reset'),
+        (ACTION_EXPORTED, 'Exported'),
+    ]
+
+    actor_user = models.ForeignKey(User, on_delete=models.PROTECT, null=True, blank=True, related_name='+')
+    # Copied as text so the entry still names its actor after account changes.
+    actor_username = models.CharField(max_length=255, blank=True)
+    actor_role = models.CharField(max_length=20, blank=True)
+    action = models.CharField(max_length=20, choices=ACTION_CHOICES)
+    entity_type = models.CharField(max_length=40)
+    entity_id = models.BigIntegerField(null=True, blank=True)
+    entity_label = models.CharField(max_length=255, blank=True)
+    # {field: {"before": ..., "after": ...}} for changed fields only, or other
+    # plain facts about the action. Never passwords, hashes, tokens or keys.
+    changes = models.JSONField(default=dict, blank=True)
+    reason = models.TextField(blank=True)
+    ip_address = models.CharField(max_length=64, blank=True)
+    user_agent = models.CharField(max_length=500, blank=True)
+    created_at = models.DateTimeField(default=timezone.now, db_index=True)
+    prev_hash = models.CharField(max_length=64, blank=True)
+    row_hash = models.CharField(max_length=64, unique=True)
+
+    objects = AuditLogQuerySet.as_manager()
+
+    class Meta:
+        db_table = 'audit_log'
+        ordering = ['-id']
+        indexes = [
+            models.Index(fields=['entity_type', 'entity_id']),
+            models.Index(fields=['action', 'created_at']),
+        ]
+
+    def save(self, *args, **kwargs):
+        if not self._state.adding:
+            raise PermissionError('Audit log entries are append-only and cannot be updated.')
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise PermissionError('Audit log entries are append-only and cannot be deleted.')
+
+    def __str__(self):
+        return f"{self.created_at:%Y-%m-%d %H:%M} {self.actor_username or 'system'} {self.action} {self.entity_type} {self.entity_label}"
+
+
+class AuditChainHead(models.Model):
+    """One row holding the newest audit hash.
+
+    ``api.audit.record`` locks this row (SELECT ... FOR UPDATE) while it
+    appends, so concurrent writers take turns and the chain stays linear -
+    also when the audit log itself is still empty.
+    """
+
+    key = models.CharField(max_length=20, primary_key=True, default='global')
+    last_hash = models.CharField(max_length=64, blank=True)
+    last_id = models.BigIntegerField(null=True, blank=True)

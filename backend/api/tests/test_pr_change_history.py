@@ -196,9 +196,10 @@ class ChangesEndpointTests(ChangeHistoryTestBase):
             [('bac-secretariat', 1), ('bac-reviewer-2', 2)],
         )
 
-    def test_editor_account_survives_the_user_being_deleted(self):
+    def test_editor_account_survives_the_user_being_deactivated(self):
+        # Accounts are deactivated, never deleted; the history still names the editor.
         self._edit(purpose='Printer ink', reason='Fix')
-        User.objects.filter(id=self.admin.id).delete()
+        User.objects.filter(id=self.admin.id).update(is_active=False)
         _login(self.client, 'admin', 'another-admin')
 
         step = self._changes().json()['changes']['pr:purpose']['history'][0]

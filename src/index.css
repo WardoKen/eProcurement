@@ -654,10 +654,6 @@ summary:focus-visible {
   gap: 0;
 }
 
-.raw-text-panel {
-  padding: 16px;
-}
-
 .sig-status-pending {
   color: var(--ink-2);
   background: var(--sunk);
@@ -722,28 +718,6 @@ summary:focus-visible {
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 10px;
-}
-
-.raw-text-panel {
-  border-top: 1px solid var(--border);
-}
-
-.raw-text-panel summary {
-  cursor: pointer;
-  font-size: 14px;
-  font-weight: 500;
-  color: var(--ink);
-}
-
-.raw-text-panel pre {
-  margin: 12px 0 0;
-  max-height: 220px;
-  overflow: auto;
-  border-radius: var(--radius-panel);
-  border: 1px solid var(--rule);
-  background: var(--sunk);
-  padding: 12px;
-  font-size: 12px;
 }
 
 .spin {

@@ -13,6 +13,8 @@ import { fileTypeLabel, formatFileSize } from '../../lib/fileValidation'
 // row with Remove, and the zone stays below the list to add more until
 // `maxFiles` is reached. `onSelect` then receives an array of files and
 // `onRemove` the index of the file to drop.
+//
+// `children` (e.g. the document's detail fields) render at the bottom of the card.
 export default function DocumentUploadCard({
   id,
   title,
@@ -27,6 +29,7 @@ export default function DocumentUploadCard({
   acceptLabel,
   onSelect,
   onRemove,
+  children,
 }) {
   const inputRef = React.useRef(null)
   const [dragging, setDragging] = React.useState(false)
@@ -145,6 +148,7 @@ export default function DocumentUploadCard({
       )}
 
       <FieldError id={errorId}>{error}</FieldError>
+      {children}
     </div>
   )
 }

@@ -84,15 +84,3 @@ def pull(path) -> bool:
         logger.exception('Could not fetch %s from S3', path.name)
     partial.unlink(missing_ok=True)
     return False
-
-
-def remove(path) -> None:
-    """Delete a file locally and from the bucket."""
-    path = Path(path)
-    path.unlink(missing_ok=True)
-    if not enabled():
-        return
-    try:
-        _s3().delete_object(Bucket=settings.UPLOADS_S3_BUCKET, Key=_key(path))
-    except Exception:
-        logger.exception('Could not delete %s from S3', path.name)

@@ -182,10 +182,31 @@ input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select, te
 main:focus { outline: none; }
 
 /* ---- Scrollbars ----------------------------------------------------------
-   Hidden everywhere. Scrolling still works with the wheel, touch, keyboard
-   and trackpad; only the bar is not drawn. */
-* { scrollbar-width: none; }
-::-webkit-scrollbar { display: none; width: 0; height: 0; }
+   Always drawn, so every scrollable area shows that it scrolls: a jade pill
+   on a soft track that darkens on hover and while dragged. The colours come
+   from the theme tokens, so dark mode follows. Chrome, Edge and Safari use the
+   ::-webkit-scrollbar rules; Firefox, which has no such selector, gets the
+   same colours through scrollbar-color. */
+:root {
+  --scrollbar-track: var(--sunk);
+  --scrollbar-thumb: color-mix(in oklch, var(--jade) 75%, var(--sunk));
+  --scrollbar-thumb-hover: var(--jade);
+  --scrollbar-thumb-active: var(--jade-deep);
+}
+::-webkit-scrollbar { width: 12px; height: 12px; }
+::-webkit-scrollbar-track { background: var(--scrollbar-track); border-radius: 999px; }
+::-webkit-scrollbar-thumb {
+  min-height: 40px;
+  border: 3px solid var(--scrollbar-track);
+  border-radius: 999px;
+  background: var(--scrollbar-thumb);
+}
+::-webkit-scrollbar-thumb:hover { background: var(--scrollbar-thumb-hover); }
+::-webkit-scrollbar-thumb:active { background: var(--scrollbar-thumb-active); }
+::-webkit-scrollbar-corner { background: transparent; }
+@supports not selector(::-webkit-scrollbar) {
+  * { scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track); scrollbar-width: thin; }
+}
 
 /* ---- Motion --------------------------------------------------------------
    Page changes cross-fade and rise (View Transitions API, see

@@ -119,7 +119,7 @@ describe('BAC PR review and numbering', () => {
     expect(api.find('PATCH', '/api/pr/43/status/')[0].body).toEqual({ status: 'matched' })
   })
 
-  it('delete requires confirmation, then sends DELETE', async () => {
+  it('delete requires a reason, then sends DELETE with it', async () => {
     signIn(adminUser)
     const api = installApi(routes())
     const { user } = renderAt('/admin')
@@ -130,9 +130,15 @@ describe('BAC PR review and numbering', () => {
     expect(api.find('DELETE', '/api/pr/42/')).toHaveLength(0)
 
     const dialog = await screen.findByRole('alertdialog', { name: /delete purchase request/i })
-    await user.click(within(dialog).getByRole('button', { name: /confirm delete|^delete/i }))
+    await user.click(within(dialog).getByRole('button', { name: /^delete purchase request/i }))
+    expect(await within(dialog).findByText(/enter a reason/i)).toBeInTheDocument()
+    expect(api.find('DELETE', '/api/pr/42/')).toHaveLength(0)
+
+    await user.type(within(dialog).getByRole('textbox'), 'Duplicate of an earlier upload')
+    await user.click(within(dialog).getByRole('button', { name: /^delete purchase request/i }))
 
     await waitFor(() => expect(api.find('DELETE', '/api/pr/42/')).toHaveLength(1))
+    expect(api.find('DELETE', '/api/pr/42/')[0].body).toEqual({ reason: 'Duplicate of an earlier upload' })
   })
 })
 

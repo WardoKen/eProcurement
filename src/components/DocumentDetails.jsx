@@ -1,0 +1,174 @@
+// Structured eligibility documents: the details a supplier declares for each
+// document, the validity badges, and the BAC's field-by-field check.
+//
+// The fields per document type come from the backend
+// (api/document_fields.py, served by GET /api/document-fields/ and inside the
+// supplier profile), so this file never lists them itself. Shared helpers: lib/documentDetails.js.
+import { AlertTriangle, Check, ExternalLink, X } from 'lucide-react'
+import { FieldError, RequiredMark } from './ui/FormParts'
+import {
+  FLAG_META, LEGACY_DETAILS_NOTE, checkedFields, effectiveChecks, formatValue,
+} from '../lib/documentDetails'
+
+export function DocumentFlagBadge({ code, title }) {
+  const meta = FLAG_META[code]
+  if (!meta) return null
+  return <span className={meta.className} title={title}>{meta.label}</span>
+}
+
+// One badge per distinct flag code.
+export function DocumentFlagBadges({ codes = [] }) {
+  const unique = [...new Set(codes)].filter((code) => FLAG_META[code])
+  if (unique.length === 0) return null
+  return (
+    <span className="doc-flag-list">
+      {unique.map((code) => <DocumentFlagBadge key={code} code={code} />)}
+    </span>
+  )
+}
+
+// The detail inputs for one document. `errors` maps a field key to a message.
+export function DocumentDetailFields({ idPrefix, spec, values = {}, errors = {}, onChange, title }) {
+  if (!spec) return null
+  return (
+    <fieldset className="doc-detail-fields">
+      <legend>{title || 'Document details'}</legend>
+      <div className="doc-detail-grid">
+        {spec.fields.map((field) => {
+          const id = `${idPrefix}__${field.key}`
+          const error = errors[field.key]
+          return (
+            <label key={field.key} className="form-field" htmlFor={id}>
+              <span>{field.label}{field.required ? <RequiredMark /> : <span className="optional-tag"> (optional)</span>}</span>
+              <input
+                id={id}
+                type={field.type === 'date' ? 'date' : 'text'}
+                value={values[field.key] || ''}
+                onChange={(event) => onChange({ ...values, [field.key]: event.target.value })}
+                placeholder={field.hint || undefined}
+                required={field.required}
+                aria-invalid={error ? true : undefined}
+                aria-describedby={error ? `${id}-error` : undefined}
+              />
+              <FieldError id={`${id}-error`}>{error}</FieldError>
+            </label>
+          )
+        })}
+      </div>
+    </fieldset>
+  )
+}
+
+// Read-only list of what the supplier declared.
+export function DeclaredDetails({ spec, document }) {
+  if (!spec) return null
+  if (!document.has_details) return <p className="doc-legacy-note">{LEGACY_DETAILS_NOTE}.</p>
+  const fields = spec.fields.filter((field) => document.details?.[field.key])
+  return (
+    <dl className="doc-declared">
+      {fields.map((field) => (
+        <div key={field.key}>
+          <dt>{field.label}</dt>
+          <dd>{formatValue(field, document.details[field.key])}</dd>
+        </div>
+      ))}
+      {document.valid_until && document.details?.valid_until !== document.valid_until && (
+        <div>
+          <dt>Valid until (corrected by the BAC)</dt>
+          <dd>{formatValue({ type: 'date' }, document.valid_until)}</dd>
+        </div>
+      )}
+    </dl>
+  )
+}
+
+// Right-hand side of the side-by-side check: each declared field with Match /
+// Doesn't match and a note, the system flags, and the validity correction.
+export function DocumentCheckPanel({ spec, document, draft, onDraftChange, onOpenSupplier }) {
+  const checks = effectiveChecks(document, draft)
+  const fields = checkedFields(spec, document)
+  const setCheck = (key, patch) => {
+    const current = { result: checks[key]?.result || '', note: checks[key]?.note || '', ...(draft?.field_checks?.[key] || {}) }
+    onDraftChange({ ...draft, field_checks: { ...(draft?.field_checks || {}), [key]: { ...current, ...patch } } })
+  }
+  const warnings = document.warnings || []
+  const flag = document.validity_flag
+
+  return (
+    <div className="doc-check-panel">
+      {(flag || warnings.length > 0) && (
+        <ul className="doc-check-flags" aria-label="System flags">
+          {flag && (
+            <li className={`doc-check-flag doc-check-flag--${flag}`}>
+              <AlertTriangle size={14} aria-hidden="true" />
+              <span>{FLAG_META[flag].label}{document.valid_until ? ` (valid until ${formatValue({ type: 'date' }, document.valid_until)})` : ''}</span>
+            </li>
+          )}
+          {warnings.map((warning) => (
+            <li key={`${warning.code}-${warning.message}`} className="doc-check-flag doc-check-flag--warning">
+              <AlertTriangle size={14} aria-hidden="true" />
+              <span>
+                {warning.message}
+                {warning.other_supplier_id && onOpenSupplier && (
+                  <>
+                    {' '}
+                    <button type="button" className="link-like" onClick={() => onOpenSupplier(warning.other_supplier_id)}>
+                      Open {warning.other_supplier_name} <ExternalLink size={12} aria-hidden="true" />
+                    </button>
+                  </>
+                )}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {fields.length === 0 ? (
+        <p className="doc-legacy-note">
+          {LEGACY_DETAILS_NOTE}. There are no declared details to compare; check the file itself before verifying.
+        </p>
+      ) : (
+        <ol className="doc-check-list">
+          {fields.map((field) => {
+            const check = checks[field.key] || {}
+            const noteId = `doc-${document.id}-${field.key}-note`
+            return (
+              <li key={field.key} className={`doc-check-row${check.result ? ` is-${check.result}` : ''}`}>
+                <div className="doc-check-field">
+                  <span className="doc-check-label">{field.label}</span>
+                  <strong>{formatValue(field, document.details[field.key])}</strong>
+                </div>
+                <div className="doc-check-buttons" role="group" aria-label={`${field.label}: compare with the document`}>
+                  <button type="button" className={`btn-sm doc-check-btn match${check.result === 'match' ? ' selected' : ''}`}
+                    aria-pressed={check.result === 'match'} onClick={() => setCheck(field.key, { result: 'match' })}>
+                    <Check size={13} aria-hidden="true" /> Match
+                  </button>
+                  <button type="button" className={`btn-sm doc-check-btn mismatch${check.result === 'mismatch' ? ' selected' : ''}`}
+                    aria-pressed={check.result === 'mismatch'} onClick={() => setCheck(field.key, { result: 'mismatch' })}>
+                    <X size={13} aria-hidden="true" /> Doesn&apos;t match
+                  </button>
+                </div>
+                <label className="doc-check-note" htmlFor={noteId}>
+                  <span className="sr-only">Note on {field.label}</span>
+                  <input id={noteId} type="text" value={check.note || ''} maxLength={500}
+                    placeholder={check.result === 'mismatch' ? 'What the document says (optional)' : 'Note (optional)'}
+                    onChange={(event) => setCheck(field.key, { note: event.target.value })} />
+                </label>
+              </li>
+            )
+          })}
+        </ol>
+      )}
+
+      {spec?.expires && (
+        <label className="form-field doc-check-correct" htmlFor={`doc-${document.id}-valid-until`}>
+          <span>Correct the validity date</span>
+          <span className="field-hint">Only if the supplier typed it wrong. The correction is recorded in the audit trail.</span>
+          <input id={`doc-${document.id}-valid-until`} type="date"
+            value={draft?.valid_until ?? document.valid_until ?? ''}
+            onChange={(event) => onDraftChange({ ...draft, valid_until: event.target.value || undefined })} />
+        </label>
+      )}
+    </div>
+  )
+}

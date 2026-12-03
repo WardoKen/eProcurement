@@ -479,7 +479,6 @@ export default function DragDropUpload({ apiBase = (import.meta.env.VITE_API_BAS
   const [saveSuccessModalOpen, setSaveSuccessModalOpen] = useState(false)
   const [savedPr, setSavedPr] = useState(null)
   const [fields, setFields] = useState({})
-  const [rawText, setRawText] = useState('')
   const [editedFieldKeys, setEditedFieldKeys] = useState(new Set())
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false)
   const [signatureValidation, setSignatureValidationState] = useState(null)
@@ -627,7 +626,6 @@ export default function DragDropUpload({ apiBase = (import.meta.env.VITE_API_BAS
 
     setFile(nextFile)
     setFields({})
-    setRawText('')
     setUploadMessage('')
     setUploadSuccess(false)
     setUploadSuccessModalOpen(false)
@@ -695,7 +693,6 @@ export default function DragDropUpload({ apiBase = (import.meta.env.VITE_API_BAS
       }))
 
       setFields({ ...extractedFields, sourceFilename: data?.filename || '', lineItems: normalizeLineItems(requested) })
-      setRawText(data?.rawText || '')
       setUploadMessage(`Uploaded: ${data?.filename || nextFile.name}`)
       setSignatureValidation(data?.signature_validation || null)
       setSaveBlockedMessage('')
@@ -714,7 +711,6 @@ export default function DragDropUpload({ apiBase = (import.meta.env.VITE_API_BAS
   function removeFile() {
     setFile(null)
     setFields({})
-    setRawText('')
     setUploadMessage('')
     setUploadSuccess(false)
     setUploadSuccessModalOpen(false)
@@ -907,6 +903,59 @@ export default function DragDropUpload({ apiBase = (import.meta.env.VITE_API_BAS
     return signatureValidation?.signatories?.[key] || null
   }
 
+  // The End User only submits: the extracted record is the BAC's to review, so
+  // their page shows no extraction results. The signature panel is the one
+  // exception, shown only when a signature needs their action (confirming a
+  // faint one, or learning why a blank one blocks the submission).
+  const signaturesNeedAttention = Boolean(sigSummary) && sigSummary.can_save !== true
+
+  const submitControls = (
+    <>
+      {hasExtractedData && (
+        <>
+          <SubmissionCheckPanel checks={systemChecks} />
+          <SubmissionDeclaration
+            acknowledged={declarationAcknowledged}
+            onToggle={(value) => { setDeclarationAcknowledged(value); if (value) setSaveBlockedMessage('') }}
+            checksPass={systemChecksPass}
+          />
+        </>
+      )}
+
+      <div className="save-row">
+        <button
+          type="button"
+          className="btn btn-success"
+          onClick={savePurchaseRequest}
+          disabled={saving || (hasExtractedData && !canSubmit)}
+          title={hasExtractedData && !canSubmit
+            ? 'Complete the submission checks and acknowledge the declaration to enable saving'
+            : undefined}
+        >
+          {saving ? <LoaderCircle size={16} className="spin" /> : <Save size={16} />}
+          {saving
+            ? (reviewOnly ? 'Submitting...' : 'Saving...')
+            : (reviewOnly ? 'Submit Purchase Request' : 'Save Purchase Request')}
+        </button>
+        {hasExtractedData && !canSubmit && !saving && (
+          <p className="save-blocked-note">
+            <AlertTriangle size={14} aria-hidden="true" />
+            {saveBlockedMessage
+              || (!systemChecksPass
+                ? 'Resolve the submission checks above before submitting.'
+                : 'Check the acknowledgement box to submit the Purchase Request.')}
+          </p>
+        )}
+        {saveBlockedMessage && canSubmit && (
+          <p className="save-blocked-note">
+            <AlertTriangle size={14} aria-hidden="true" />
+            {saveBlockedMessage}
+          </p>
+        )}
+      </div>
+    </>
+  )
+
   return (
     <div className="pr-upload-page">
       <div className="pr-upload-intro card">
@@ -917,8 +966,8 @@ export default function DragDropUpload({ apiBase = (import.meta.env.VITE_API_BAS
           </h2>
           <p>
             {reviewOnly
-              ? 'Upload your signed PR document. The extracted details are shown for your reference; the BAC Secretariat reviews and finalizes the record after submission.'
-              : 'Upload a PR file, review OCR output, and save validated details without leaving the page.'}
+              ? 'Upload your signed PR document and submit it. The BAC Secretariat reviews its details and finalizes the record after submission.'
+              :'Upload a PR file, review OCR output, and save validated details without leaving the page.'}
           </p>
         </div>
 
@@ -1022,12 +1071,16 @@ export default function DragDropUpload({ apiBase = (import.meta.env.VITE_API_BAS
             <div className="modal-body upload-success-modal-body">
               <CheckCircle size={42} aria-hidden="true" />
               <p>Your Purchase Request was uploaded and its details were extracted successfully.</p>
-              <p className="helper-text">Review the extracted fields below before saving the Purchase Request.</p>
+              <p className="helper-text">
+                {reviewOnly
+                  ? 'Complete the submission check and declaration below to submit the Purchase Request.'
+                  : 'Review the extracted fields below before saving the Purchase Request.'}
+              </p>
             </div>
 
             <div className="modal-actions">
               <button type="button" className="btn btn-success" onClick={() => setUploadSuccessModalOpen(false)}>
-                Continue Reviewing
+                {reviewOnly ? 'Continue' : 'Continue Reviewing'}
               </button>
             </div>
         </Modal>
@@ -1093,6 +1146,29 @@ export default function DragDropUpload({ apiBase = (import.meta.env.VITE_API_BAS
           )}
         </aside>
 
+        {reviewOnly ? (
+        <div className="pr-upload-grid">
+          {hasExtractedData ? (
+            <section className="pr-submit-panel" aria-label="Submit Purchase Request">
+              {signaturesNeedAttention && (
+                <SignatureValidationPanel
+                  validation={signatureValidation}
+                  onRecheck={recheckSignatures}
+                  rechecking={rechecking}
+                  hasDocument={Boolean(fields.sourceFilename)}
+                  confirmedKeys={signatureConfirmations}
+                  onConfirmChange={toggleSignatureConfirmation}
+                />
+              )}
+              {submitControls}
+            </section>
+          ) : (
+            <p className="helper-text">
+              Upload your signed PR document above. The submission check and declaration appear here once it has been read.
+            </p>
+          )}
+        </div>
+        ) : (
         <div className="pr-upload-grid">
         {!reviewOnly && <section className="card form-panel pr-numbering-section">
           <header className="panel-header">
@@ -1468,46 +1544,7 @@ export default function DragDropUpload({ apiBase = (import.meta.env.VITE_API_BAS
               </table>
             </div>
 
-            {hasExtractedData && (
-              <>
-                <SubmissionCheckPanel checks={systemChecks} />
-                <SubmissionDeclaration
-                  acknowledged={declarationAcknowledged}
-                  onToggle={(value) => { setDeclarationAcknowledged(value); if (value) setSaveBlockedMessage('') }}
-                  checksPass={systemChecksPass}
-                />
-              </>
-            )}
-
-            <div className="save-row">
-              <button
-                type="button"
-                className="btn btn-success"
-                onClick={savePurchaseRequest}
-                disabled={saving || (hasExtractedData && !canSubmit)}
-                title={hasExtractedData && !canSubmit
-                  ? 'Complete the submission checks and acknowledge the declaration to enable saving'
-                  : undefined}
-              >
-                {saving ? <LoaderCircle size={16} className="spin" /> : <Save size={16} />}
-                {saving ? 'Saving...' : 'Save Purchase Request'}
-              </button>
-              {hasExtractedData && !canSubmit && (
-                <p className="save-blocked-note">
-                  <AlertTriangle size={14} aria-hidden="true" />
-                  {saveBlockedMessage
-                    || (!systemChecksPass
-                      ? 'Resolve the submission checks above before submitting.'
-                      : 'Check the acknowledgement box to submit the Purchase Request.')}
-                </p>
-              )}
-              {saveBlockedMessage && canSubmit && (
-                <p className="save-blocked-note">
-                  <AlertTriangle size={14} aria-hidden="true" />
-                  {saveBlockedMessage}
-                </p>
-              )}
-            </div>
+            {submitControls}
           </div>
 
           {deleteModalOpen && pendingDeleteIndex !== null && (
@@ -1531,14 +1568,9 @@ export default function DragDropUpload({ apiBase = (import.meta.env.VITE_API_BAS
             </Modal>
           )}
 
-          {rawText && (
-            <details className="raw-text-panel">
-              <summary>View OCR Raw Text</summary>
-              <pre>{rawText.slice(0, 4000)}</pre>
-            </details>
-          )}
         </section>
         </div>
+        )}
       </div>
     </div>
   )

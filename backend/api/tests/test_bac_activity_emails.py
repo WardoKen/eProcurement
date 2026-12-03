@@ -17,6 +17,7 @@ from django.test import TestCase, override_settings
 from api.models import (
     BACNotificationSettings, Category, PurchaseRequest, PurchaseRequestItem, RFQ, Role, Supplier, User,
 )
+from api.tests.document_helpers import registration_details
 from api.tests.test_authorization import _login_as
 
 _PDF_BYTES = b'%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n'
@@ -129,6 +130,7 @@ class NewSupplierEmailTests(BacActivityEmailTestCase):
             'mayor_permit': _pdf('mayor.pdf'), 'business_permit': _pdf('business.pdf'),
             'philgeps_registration': _pdf('philgeps.pdf'), 'bir_registration': _pdf('bir.pdf'),
             'tax_clearance': _pdf('tax.pdf'), 'dti_registration': _pdf('dti.pdf'),
+            'document_details': registration_details(),
         }
         return self.client.post('/api/suppliers/register', data=data, format='multipart')
 

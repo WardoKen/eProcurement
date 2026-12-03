@@ -11,6 +11,7 @@ from django.utils import timezone
 from api.models import Category, Notification, PurchaseRequest, PurchaseRequestItem, Quotation, RFQ, RFQItem, Role, Supplier, SupplierCategory, SupplierDocument, User
 from api.supplier_registration import get_required_business_document_key, is_valid_phone_number, validate_supplier_payload
 from api.views import hash_password
+from api.tests.document_helpers import registration_details, verify_documents
 
 
 def _min_pdf_bytes() -> bytes:
@@ -169,6 +170,7 @@ class SupplierRegistrationOtherDocumentsTests(TestCase):
             'mayor_permit': pdf('mayor.pdf'), 'business_permit': pdf('business.pdf'),
             'philgeps_registration': pdf('philgeps.pdf'), 'bir_registration': pdf('bir.pdf'),
             'tax_clearance': pdf('tax.pdf'), 'dti_registration': pdf('dti.pdf'),
+            'document_details': registration_details(other_count=len(extra_files.get('other_eligibility', []))),
         }
         data.update(extra_files)
         return self.client.post('/api/suppliers/register', data=data, format='multipart')
@@ -231,6 +233,7 @@ class SupplierAdminReviewTests(TestCase):
                 'bir_registration': SimpleUploadedFile('bir.pdf', _PDF_BYTES, content_type='application/pdf'),
                 'tax_clearance': SimpleUploadedFile('tax.pdf', _PDF_BYTES, content_type='application/pdf'),
                 'dti_registration': SimpleUploadedFile('dti.pdf', _PDF_BYTES, content_type='application/pdf'),
+                'document_details': registration_details(),
             },
             format='multipart',
         )
@@ -259,6 +262,7 @@ class SupplierAdminReviewTests(TestCase):
                 'mayor_permit': pdf('mayor.pdf'), 'business_permit': pdf('business.pdf'),
                 'philgeps_registration': pdf('philgeps.pdf'), 'bir_registration': pdf('bir.pdf'),
                 'tax_clearance': pdf('tax.pdf'), 'dti_registration': pdf('dti.pdf'),
+                'document_details': registration_details(),
             },
             format='multipart',
         )
@@ -490,71 +494,64 @@ class SupplierApprovalEmailTests(TestCase):
 
 
 class AccountDeletionTests(TestCase):
+    """Nothing is permanently deleted: suppliers are soft-deleted with a
+    reason, End User accounts are deactivated (see test_audit_trail)."""
+
+    REASON = {'reason': 'Duplicate of an existing supplier record'}
+
     def setUp(self):
         _login_as(self.client, 'admin')
 
     def _supplier_role(self):
         return Role.objects.get_or_create(name='supplier')[0]
 
-    def test_admin_can_delete_supplier_and_all_attached_records(self):
+    def _delete(self, supplier_id, body=None):
+        return self.client.delete(f'/api/suppliers/{supplier_id}/', data=json.dumps(body or self.REASON),
+                                  content_type='application/json')
+
+    def test_deleting_a_supplier_keeps_it_and_everything_attached(self):
         pr = PurchaseRequest.objects.create(entity_name='CTU', pr_no='2026-09-001')
         supplier = Supplier.objects.create(company_name='Acme', email='acme@example.com', status='Approved')
         category = Category.objects.create(name='Office Supplies')
         SupplierCategory.objects.create(supplier=supplier, category=category)
         SupplierDocument.objects.create(supplier=supplier, doc_type='philgeps_registration', filename='p.pdf')
         rfq = RFQ.objects.create(rfq_no='RFQ-2026-9001', purchase_request=pr, supplier=supplier,
-                                 subject='RFQ', message='Please quote', status=RFQ.STATUS_SENT)
+                                 subject='RFQ', message='Please quote', status=RFQ.STATUS_COMPLETED)
         Quotation.objects.create(supplier=supplier, purchase_request=pr, rfq=rfq, quoted_amount=100)
-        Notification.objects.create(supplier=supplier, notification_type=Notification.TYPE_RFQ_RECEIVED,
-                                    title='t', message='m')
-        login = User.objects.create(username='acme', password_hash='x', full_name='', role=self._supplier_role())
+        login = User.objects.create(username='acme', password_hash='x', full_name='', role=self._supplier_role(),
+                                    supplier=supplier)
 
-        response = self.client.delete(f'/api/suppliers/{supplier.id}/')
+        response = self._delete(supplier.id)
 
         self.assertEqual(response.status_code, 200)
         self.assertFalse(Supplier.objects.filter(id=supplier.id).exists())
-        self.assertFalse(SupplierCategory.objects.exists())
-        self.assertFalse(SupplierDocument.objects.exists())
-        self.assertFalse(RFQ.objects.exists())
-        self.assertFalse(Quotation.objects.exists())
-        self.assertFalse(Notification.objects.exists())
-        self.assertFalse(User.objects.filter(id=login.id).exists())
-        # unrelated records survive
-        self.assertTrue(PurchaseRequest.objects.filter(id=pr.id).exists())
+        kept = Supplier.all_objects.get(id=supplier.id)
+        self.assertTrue(kept.is_deleted)
+        self.assertEqual(kept.delete_reason, self.REASON['reason'])
+        self.assertTrue(SupplierDocument.objects.filter(supplier_id=supplier.id).exists())
+        self.assertTrue(RFQ.objects.filter(id=rfq.id).exists())
+        self.assertTrue(Quotation.objects.filter(supplier_id=supplier.id).exists())
+        self.assertTrue(User.objects.filter(id=login.id).exists())
+        self.assertEqual(RFQ.objects.get(id=rfq.id).supplier.company_name, 'Acme')
 
-    def test_deleting_supplier_keeps_unrelated_supplier_login(self):
+    def test_deleting_supplier_leaves_other_suppliers_alone(self):
         keep = Supplier.objects.create(company_name='Keep Co', email='keepco@example.com', status='Approved')
         drop = Supplier.objects.create(company_name='Drop Co', email='dropco@example.com', status='Rejected')
-        keep_login = User.objects.create(username='keepco', password_hash='x', role=self._supplier_role())
-        drop_login = User.objects.create(username='dropco', password_hash='x', role=self._supplier_role())
 
-        response = self.client.delete(f'/api/suppliers/{drop.id}/')
-
-        self.assertEqual(response.status_code, 200)
-        self.assertTrue(User.objects.filter(id=keep_login.id).exists())
-        self.assertFalse(User.objects.filter(id=drop_login.id).exists())
+        self.assertEqual(self._delete(drop.id).status_code, 200)
         self.assertTrue(Supplier.objects.filter(id=keep.id).exists())
 
     def test_delete_missing_supplier_returns_404(self):
-        self.assertEqual(self.client.delete('/api/suppliers/999999/').status_code, 404)
+        self.assertEqual(self._delete(999999).status_code, 404)
 
-    def test_admin_can_delete_buyer_account(self):
+    def test_end_user_accounts_cannot_be_deleted(self):
         role = Role.objects.get_or_create(name='buyer')[0]
         buyer = User.objects.create(username='buyer1', password_hash='x', role=role)
-        other = User.objects.create(username='buyer2', password_hash='x', role=role)
 
         response = self.client.delete(f'/api/buyer-accounts/{buyer.id}/')
 
-        self.assertEqual(response.status_code, 200)
-        self.assertFalse(User.objects.filter(id=buyer.id).exists())
-        self.assertTrue(User.objects.filter(id=other.id).exists())
-
-    def test_cannot_delete_non_buyer_via_buyer_endpoint(self):
-        admin = User.objects.create(username='admin1', password_hash='x',
-                                    role=Role.objects.get_or_create(name='admin')[0])
-        response = self.client.delete(f'/api/buyer-accounts/{admin.id}/')
-        self.assertEqual(response.status_code, 404)
-        self.assertTrue(User.objects.filter(id=admin.id).exists())
+        self.assertIn(response.status_code, (404, 405))
+        self.assertTrue(User.objects.filter(id=buyer.id).exists())
 
 
 class RFQWorkflowTests(TestCase):
@@ -580,6 +577,7 @@ class RFQWorkflowTests(TestCase):
             status='Approved',
         )
         SupplierCategory.objects.create(supplier=self.supplier, category=self.category)
+        verify_documents(self.supplier)
         _login_as(self.client, 'admin')
 
     def test_admin_can_save_rfq_draft_without_creating_pr(self):
@@ -823,6 +821,7 @@ class ManualBACSupplierSelectionTests(TestCase):
             company_name='ABC HVAC Solutions', email='abc@example.com', status='Approved',
         )
         SupplierCategory.objects.create(supplier=self.matched_supplier, category=self.pr_category)
+        verify_documents(self.matched_supplier)
         # Capable but registered elsewhere -> only reachable via manual search.
         self.other_supplier = Supplier.objects.create(
             company_name='CoolTech Climate Solutions Inc.',
@@ -833,6 +832,7 @@ class ManualBACSupplierSelectionTests(TestCase):
             status='Approved',
         )
         SupplierCategory.objects.create(supplier=self.other_supplier, category=self.other_category)
+        verify_documents(self.other_supplier)
 
     # ---- search endpoint ------------------------------------------------------
     def _search(self, term, role='admin'):
@@ -1062,6 +1062,7 @@ class RFQModeOfProcurementTests(TestCase):
             contact_person='Juan Dela Cruz', email='supplier@example.com', status='Approved',
         )
         SupplierCategory.objects.create(supplier=self.supplier, category=self.category)
+        verify_documents(self.supplier)
         _login_as(self.client, 'admin')
 
     def _create_draft(self, **extra):
@@ -2288,6 +2289,7 @@ class ManualRFQTests(TestCase):
         PurchaseRequestItem.objects.filter(purchase_request=self.pr).update(category='Aircon Q')
         supplier = Supplier.objects.create(company_name='Reg Co', email='reg@example.com', status='Approved')
         SupplierCategory.objects.create(supplier=supplier, category=category)
+        verify_documents(supplier)
 
         def seq(value):
             return int(value.rsplit(':', 1)[1])
@@ -2334,6 +2336,7 @@ class ManualRFQTests(TestCase):
                 company_name=f'Reg {i}', email=f'reg{i}@example.com', status='Approved',
             )
             SupplierCategory.objects.create(supplier=supplier, category=category)
+            verify_documents(supplier)
             r = self.client.post(
                 f'/api/pr/{self.pr.id}/rfq/',
                 data=json.dumps({'supplier_id': supplier.id, 'mode_of_procurement': 'Shopping',

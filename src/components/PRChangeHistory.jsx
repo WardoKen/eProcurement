@@ -228,7 +228,7 @@ export function ChangeHistoryTable({ data }) {
 
 export function ChangeHistoryModal({ data, prLabel, onClose }) {
   return (
-    <Modal labelledBy="pr-change-history-title" className="modal-content change-history-modal" onClose={onClose}>
+    <Modal labelledBy="pr-change-history-title" className="modal-content modal-lg change-history-modal" onClose={onClose}>
       <div className="modal-header">
         <div className="pr-sheet-title">
           <h3 id="pr-change-history-title">Change history · {prLabel}</h3>

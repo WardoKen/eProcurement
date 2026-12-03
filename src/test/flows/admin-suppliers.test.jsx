@@ -66,6 +66,7 @@ describe('supplier verification', () => {
       status: 'Approved',
       remarks: '',
       document_statuses: { 1: 'Verified', 2: 'Verified' },
+      document_reviews: {},
     })
   })
 
@@ -109,6 +110,7 @@ describe('supplier verification', () => {
       status: 'Rejected',
       remarks: 'Business permit is expired.',
       document_statuses: { 1: 'Rejected' },
+      document_reviews: {},
     })
   })
 
@@ -127,6 +129,7 @@ describe('supplier verification', () => {
       status: 'For Compliance',
       remarks: 'Upload a current BIR 2303.',
       document_statuses: {},
+      document_reviews: {},
     })
   })
 
@@ -144,10 +147,11 @@ describe('supplier verification', () => {
       status: 'Pending Review',
       remarks: '',
       document_statuses: { 2: 'Verified' },
+      document_reviews: {},
     })
   })
 
-  it('delete account requires confirmation', async () => {
+  it('delete account requires a reason', async () => {
     signIn(adminUser)
     const api = installApi(routes)
     const { user } = renderAt('/admin')
@@ -155,10 +159,12 @@ describe('supplier verification', () => {
 
     await user.click(await screen.findByRole('button', { name: /^delete account$/i }))
     expect(api.find('DELETE', '/api/suppliers/7/')).toHaveLength(0)
-    const dialog = await screen.findByRole('alertdialog', { name: /delete supplier account/i })
-    await user.click(within(dialog).getByRole('button', { name: /delete account/i }))
+    const dialog = await screen.findByRole('alertdialog', { name: /delete supplier/i })
+    await user.type(within(dialog).getByRole('textbox'), 'Registered twice')
+    await user.click(within(dialog).getByRole('button', { name: /^delete supplier/i }))
 
     await waitFor(() => expect(api.find('DELETE', '/api/suppliers/7/')).toHaveLength(1))
+    expect(api.find('DELETE', '/api/suppliers/7/')[0].body).toEqual({ reason: 'Registered twice' })
   })
 
   it('shows the change log, marking what changed since the last BAC decision', async () => {

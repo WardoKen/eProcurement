@@ -6,6 +6,8 @@ import { FieldError, RequiredLegend, RequiredMark } from './ui/FormParts'
 import PhoneField from './ui/PhoneField'
 import GroupedDigitsInput from './ui/GroupedDigitsInput'
 import DocumentUploadCard from './ui/DocumentUploadCard'
+import { DocumentDetailFields } from './DocumentDetails'
+import { detailProblems, useDocumentFieldConfig } from '../lib/documentDetails'
 import { TIN_EXAMPLE, formatTin, isValidTin, parseTin } from '../lib/tin'
 import { DEFAULT_PHONE_COUNTRY, findPhoneCountry, formatPhoneNumber, isValidPhoneNumber } from '../lib/phone'
 import { UPLOAD_KINDS, acceptAttr, acceptedTypesLabel, validateFile } from '../lib/fileValidation'
@@ -52,6 +54,11 @@ export default function SupplierRegistration({ apiBase = DEFAULT_API_BASE }) {
     cda_registration: null,
   })
   const [otherEligibilityFiles, setOtherEligibilityFiles] = React.useState([])
+  // The details declared for each document: { mayor_permit: {...} }, and one
+  // entry per other eligibility file, in file order.
+  const [documentDetails, setDocumentDetails] = React.useState({})
+  const [otherDetails, setOtherDetails] = React.useState([])
+  const { config: documentFieldConfig, error: documentFieldError } = useDocumentFieldConfig(apiBase)
   const [errors, setErrors] = React.useState([])
   const [fieldErrors, setFieldErrors] = React.useState({})
   const errorSummaryRef = React.useRef(null)
@@ -115,7 +122,9 @@ export default function SupplierRegistration({ apiBase = DEFAULT_API_BASE }) {
     if (accepted.length > room) {
       problems.push(`Only ${MAX_OTHER_ELIGIBILITY_FILES} other eligibility documents can be attached; ${accepted.length - room} not added.`)
     }
-    setOtherEligibilityFiles((current) => [...current, ...accepted.slice(0, Math.max(0, room))])
+    const added = accepted.slice(0, Math.max(0, room))
+    setOtherEligibilityFiles((current) => [...current, ...added])
+    setOtherDetails((current) => [...current, ...added.map(() => ({}))])
     const message = problems.join(' ')
     setErrors(message ? [message] : [])
     setFieldErrors((current) => ({ ...current, other_eligibility: message }))
@@ -123,6 +132,7 @@ export default function SupplierRegistration({ apiBase = DEFAULT_API_BASE }) {
 
   function handleOtherEligibilityFileRemove(index) {
     setOtherEligibilityFiles((current) => current.filter((_, position) => position !== index))
+    setOtherDetails((current) => current.filter((_, position) => position !== index))
     setFieldErrors((current) => ({ ...current, other_eligibility: '' }))
   }
 
@@ -161,6 +171,18 @@ export default function SupplierRegistration({ apiBase = DEFAULT_API_BASE }) {
       getRequiredSupplierDocuments(form.businessType).forEach((doc) => {
         if (!requiredFiles[doc.key]) add(doc.key, `${doc.label} is required`)
       })
+      if (!documentFieldConfig) {
+        add('documents', documentFieldError || 'The document detail fields are still loading. Please wait a moment.')
+      } else {
+        getRequiredSupplierDocuments(form.businessType).forEach((doc) => {
+          Object.entries(detailProblems(documentFieldConfig[doc.key], documentDetails[doc.key], doc.label))
+            .forEach(([field, problem]) => add(`${doc.key}__${field}`, problem))
+        })
+        otherEligibilityFiles.forEach((file, index) => {
+          Object.entries(detailProblems(documentFieldConfig.other_eligibility, otherDetails[index], `Other eligibility document ${index + 1}`))
+            .forEach(([field, problem]) => add(`other_eligibility-${index}__${field}`, problem))
+        })
+      }
     }
 
     setErrors(nextErrors)
@@ -242,6 +264,9 @@ export default function SupplierRegistration({ apiBase = DEFAULT_API_BASE }) {
     })
 
     otherEligibilityFiles.forEach((file) => formData.append('other_eligibility', file, file.name))
+    const declared = { other_eligibility: otherDetails }
+    getRequiredSupplierDocuments(form.businessType).forEach((doc) => { declared[doc.key] = documentDetails[doc.key] || {} })
+    formData.append('document_details', JSON.stringify(declared))
 
     const xhr = new XMLHttpRequest()
     xhr.open('POST', `${apiBase.replace(/\/$/, '')}/api/suppliers/register`)
@@ -285,11 +310,20 @@ export default function SupplierRegistration({ apiBase = DEFAULT_API_BASE }) {
           cda_registration: null,
         })
         setOtherEligibilityFiles([])
+        setDocumentDetails({})
+        setOtherDetails([])
         setUploadProgress(0)
       } else {
         try {
           const response = JSON.parse(xhr.responseText || '{}')
           const serverErrors = response.errors || []
+          // Per-field document problems go on the fields themselves too.
+          const documentFieldErrors = {}
+          Object.entries(response.document_errors || {}).forEach(([docKey, problems]) => {
+            const prefix = docKey.replace('.', '-')
+            Object.entries(problems).forEach(([field, problem]) => { documentFieldErrors[`${prefix}__${field}`] = problem })
+          })
+          if (Object.keys(documentFieldErrors).length) setFieldErrors(documentFieldErrors)
           if (serverErrors.length) setErrors(serverErrors)
           else setErrors([response.message || 'Registration failed. Please try again.'])
         } catch {
@@ -302,6 +336,36 @@ export default function SupplierRegistration({ apiBase = DEFAULT_API_BASE }) {
       setErrors(['Network error during registration.'])
     }
     xhr.send(formData)
+  }
+
+  function updateDocumentDetails(docKey, values) {
+    setDocumentDetails((current) => ({ ...current, [docKey]: values }))
+    clearDetailErrors(`${docKey}__`)
+  }
+
+  function updateOtherDetails(index, values) {
+    setOtherDetails((current) => current.map((entry, position) => (position === index ? values : entry)))
+    clearDetailErrors(`other_eligibility-${index}__`)
+  }
+
+  function clearDetailErrors(prefix) {
+    setFieldErrors((current) => {
+      if (!Object.keys(current).some((key) => key.startsWith(prefix))) return current
+      return Object.fromEntries(Object.entries(current).filter(([key]) => !key.startsWith(prefix)))
+    })
+  }
+
+  // { field: message } for one document's detail fields.
+  const detailErrorsFor = (prefix) => Object.fromEntries(
+    Object.entries(fieldErrors)
+      .filter(([key, message]) => key.startsWith(`${prefix}__`) && message)
+      .map(([key, message]) => [key.slice(prefix.length + 2), message]),
+  )
+
+  const declaredSummary = (docKey, values) => {
+    const spec = documentFieldConfig?.[docKey]
+    const parts = (spec?.fields || []).filter((field) => values?.[field.key]).map((field) => `${field.label} ${values[field.key]}`)
+    return parts.length ? <span className="review-doc-details"> ({parts.join(' · ')})</span> : null
   }
 
   const selectedCategories = categories.filter((category) => selectedCategoryIds.includes(category.id))
@@ -568,7 +632,16 @@ export default function SupplierRegistration({ apiBase = DEFAULT_API_BASE }) {
                 acceptLabel={acceptLabel}
                 onSelect={(file) => handleRequiredFileChange(doc.key, file)}
                 onRemove={() => handleRequiredFileChange(doc.key, null)}
-              />
+              >
+                <DocumentDetailFields
+                  idPrefix={`reg-${doc.key}`}
+                  title={`${doc.label} details`}
+                  spec={documentFieldConfig?.[doc.key]}
+                  values={documentDetails[doc.key]}
+                  errors={detailErrorsFor(doc.key)}
+                  onChange={(values) => updateDocumentDetails(doc.key, values)}
+                />
+              </DocumentUploadCard>
             ))}
             <DocumentUploadCard
               id="reg-other_eligibility"
@@ -583,8 +656,21 @@ export default function SupplierRegistration({ apiBase = DEFAULT_API_BASE }) {
               acceptLabel={acceptLabel}
               onSelect={handleOtherEligibilityFilesAdd}
               onRemove={handleOtherEligibilityFileRemove}
-            />
+            >
+              {otherEligibilityFiles.map((file, index) => (
+                <DocumentDetailFields
+                  key={`${file.name}-${file.size}-${index}`}
+                  idPrefix={`reg-other_eligibility-${index}`}
+                  title={`Details for ${file.name}`}
+                  spec={documentFieldConfig?.other_eligibility}
+                  values={otherDetails[index]}
+                  errors={detailErrorsFor(`other_eligibility-${index}`)}
+                  onChange={(values) => updateOtherDetails(index, values)}
+                />
+              ))}
+            </DocumentUploadCard>
           </div>
+          {documentFieldError && <p className="field-error" role="alert">{documentFieldError}</p>}
         </section>
       )
     }
@@ -620,9 +706,17 @@ export default function SupplierRegistration({ apiBase = DEFAULT_API_BASE }) {
             <h3>Uploaded Documents</h3>
             <ul>
               {documentCards.filter((doc) => requiredFiles[doc.key]).map((doc) => (
-                <li key={doc.key}>{doc.label}: {requiredFiles[doc.key].name}</li>
+                <li key={doc.key}>
+                  {doc.label}: {requiredFiles[doc.key].name}
+                  {declaredSummary(doc.key, documentDetails[doc.key])}
+                </li>
               ))}
-              {otherEligibilityFiles.map((file, index) => <li key={`${file.name}-${index}`}>Other Eligibility Requirements: {file.name}</li>)}
+              {otherEligibilityFiles.map((file, index) => (
+                <li key={`${file.name}-${index}`}>
+                  Other Eligibility Requirements: {file.name}
+                  {declaredSummary('other_eligibility', otherDetails[index])}
+                </li>
+              ))}
             </ul>
           </div>
         </div>

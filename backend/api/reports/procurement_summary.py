@@ -220,7 +220,8 @@ def _postings(prs, start, end):
     # (which may fall after the period), per PR.
     logs = defaultdict(list)
     for pr_id, action, at in (
-        PRPostingLog.objects.order_by('changed_at', 'id').values_list('pr_id', 'action', 'changed_at')
+        PRPostingLog.objects.filter(pr__is_deleted=False)
+        .order_by('changed_at', 'id').values_list('pr_id', 'action', 'changed_at')
     ):
         logs[pr_id].append((action, at))
     posted_durations = []
@@ -235,7 +236,7 @@ def _postings(prs, start, end):
                 opened = None
 
     posts_in_period = PRPostingLog.objects.filter(
-        _period('changed_at', start, end), action=PRPostingLog.ACTION_POSTED,
+        _period('changed_at', start, end), action=PRPostingLog.ACTION_POSTED, pr__is_deleted=False,
     ).count()
     return {
         'avg_to_post': days(to_post_seconds),
@@ -249,12 +250,15 @@ def _postings(prs, start, end):
 
 
 def _suppliers(start, end):
-    registrations = Supplier.objects.filter(_period('created_at', start, end)).count()
+    # Soft-deleted suppliers are hidden by the default manager; deactivated ones are left out too.
+    suppliers = Supplier.objects.filter(is_active=True)
+    registrations = suppliers.filter(_period('created_at', start, end)).count()
 
     decisions = defaultdict(int)
     for new_status in SupplierChangeLog.objects.filter(
         _period('changed_at', start, end),
         event_type=SupplierChangeLog.EVENT_STATUS, changed_by_role='admin',
+        supplier__is_deleted=False, supplier__is_active=True,
     ).values_list('new_value', flat=True):
         decisions[new_status or NOT_SPECIFIED] += 1
     decision_rows = [{'label': label, 'count': decisions[label]} for label in ('Approved', 'For Compliance', 'Rejected')]
@@ -262,15 +266,18 @@ def _suppliers(start, end):
                       if label not in ('Approved', 'For Compliance', 'Rejected')]
 
     current = defaultdict(int)
-    for status in Supplier.objects.values_list('status', flat=True):
+    for status in suppliers.values_list('status', flat=True):
         current[status or 'Pending Review'] += 1
     current_rows = [{'label': s, 'count': current.pop(s)} for s in SUPPLIER_STATUS_ORDER if s in current]
     current_rows += [{'label': s, 'count': c} for s, c in sorted(current.items())]
 
     categories = list(
         Category.objects.annotate(
-            approved=Count('supplier_categories', filter=Q(supplier_categories__supplier__status='Approved'),
-                           distinct=True),
+            approved=Count('supplier_categories', filter=Q(
+                supplier_categories__supplier__status='Approved',
+                supplier_categories__supplier__is_active=True,
+                supplier_categories__supplier__is_deleted=False,
+            ), distinct=True),
         ).values('name', 'approved').order_by('-approved', 'name')
     )
     covered = [{'label': row['name'], 'count': row['approved']} for row in categories if row['approved']]
@@ -285,7 +292,7 @@ def _suppliers(start, end):
         'decisions': decision_rows,
         'decision_total': sum(decisions.values()),
         'current': current_rows,
-        'total': Supplier.objects.count(),
+        'total': suppliers.count(),
         'category_rows': category_rows,
         'categories_covered': len(covered),
         'categories_uncovered': len(categories) - len(covered),

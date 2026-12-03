@@ -52,7 +52,12 @@ def require_auth(role=None, owner_param=None, owner_exempt_roles=()):
             if not user_id:
                 return _auth_error('Authentication required.', 401)
 
-            user = User.objects.filter(id=user_id, is_active=True).select_related('role').first()
+            user = User.objects.filter(id=user_id, is_active=True).select_related('role', 'supplier').first()
+            if user is not None and user.role.name == 'supplier' and user.supplier is not None and (
+                user.supplier.is_deleted or not user.supplier.is_active
+            ):
+                # The supplier company was deactivated or deleted.
+                user = None
             if user is None:
                 # The account was deleted/deactivated after the session was
                 # issued - the session is no longer valid.

@@ -85,15 +85,9 @@ class Command(BaseCommand):
             default=str(Path(settings.BASE_DIR) / "db.sqlite3"),
             help="Path to legacy SQLite database file (default: backend/db.sqlite3)",
         )
-        parser.add_argument(
-            "--clear-target",
-            action="store_true",
-            help="Delete existing PurchaseRequest and PurchaseRequestItem records in target DB before import.",
-        )
 
     def handle(self, *args, **options):
         sqlite_path = Path(options["sqlite_path"]).resolve()
-        clear_target = bool(options.get("clear_target"))
 
         if not sqlite_path.exists():
             raise CommandError(f"SQLite source not found: {sqlite_path}")
@@ -119,15 +113,7 @@ class Command(BaseCommand):
             return
 
         with transaction.atomic():
-            if clear_target:
-                deleted_items, _ = PurchaseRequestItem.objects.all().delete()
-                deleted_prs, _ = PurchaseRequest.objects.all().delete()
-                self.stdout.write(
-                    self.style.WARNING(
-                        f"Cleared target DB rows: purchase_request_items={deleted_items}, purchase_requests={deleted_prs}"
-                    )
-                )
-
+            # No "clear the target first" option: records are never wiped.
             for row in pr_rows:
                 row_dict = dict(row)
                 defaults = {
