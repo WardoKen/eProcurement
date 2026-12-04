@@ -6,9 +6,11 @@
 // supplier profile), so this file never lists them itself. Shared helpers: lib/documentDetails.js.
 import { AlertTriangle, Check, ExternalLink, X } from 'lucide-react'
 import { FieldError, RequiredMark } from './ui/FormParts'
+import GroupedDigitsInput from './ui/GroupedDigitsInput'
 import {
-  FLAG_META, LEGACY_DETAILS_NOTE, checkedFields, effectiveChecks, formatValue,
+  FLAG_META, LEGACY_DETAILS_NOTE, checkedFields, effectiveChecks, formatValue, sanitizeDetailValue,
 } from '../lib/documentDetails'
+import { TIN_EXAMPLE, formatTin, parseTin } from '../lib/tin'
 
 export function DocumentFlagBadge({ code, title }) {
   const meta = FLAG_META[code]
@@ -37,18 +39,40 @@ export function DocumentDetailFields({ idPrefix, spec, values = {}, errors = {},
         {spec.fields.map((field) => {
           const id = `${idPrefix}__${field.key}`
           const error = errors[field.key]
+          const set = (value) => onChange({ ...values, [field.key]: value })
+          const shared = {
+            id,
+            required: field.required,
+            'aria-invalid': error ? true : undefined,
+            'aria-describedby': [field.hint && `${id}-hint`, error && `${id}-error`].filter(Boolean).join(' ') || undefined,
+          }
           return (
             <label key={field.key} className="form-field" htmlFor={id}>
               <span>{field.label}{field.required ? <RequiredMark /> : <span className="optional-tag"> (optional)</span>}</span>
-              <input
-                id={id}
-                type={field.type === 'date' ? 'date' : 'text'}
-                value={values[field.key] || ''}
-                onChange={(event) => onChange({ ...values, [field.key]: event.target.value })}
-                required={field.required}
-                aria-invalid={error ? true : undefined}
-                aria-describedby={[field.hint && `${id}-hint`, error && `${id}-error`].filter(Boolean).join(' ') || undefined}
-              />
+              {field.format === 'tin' ? (
+                // Digits only, at most 14, grouped as 123-456-789-000 while typing.
+                <GroupedDigitsInput
+                  {...shared}
+                  inputMode="numeric"
+                  autoComplete="off"
+                  placeholder={`e.g. ${TIN_EXAMPLE}`}
+                  digits={parseTin(values[field.key])}
+                  format={formatTin}
+                  parse={(raw) => ({ digits: parseTin(raw) })}
+                  onChange={({ digits }) => set(formatTin(digits))}
+                />
+              ) : field.type === 'date' ? (
+                <input {...shared} type="date" value={values[field.key] || ''} onChange={(event) => set(event.target.value)} />
+              ) : (
+                <input
+                  {...shared}
+                  type="text"
+                  value={values[field.key] || ''}
+                  maxLength={field.max_length || undefined}
+                  autoCapitalize={field.format === 'rdo_code' ? 'characters' : undefined}
+                  onChange={(event) => set(sanitizeDetailValue(field, event.target.value))}
+                />
+              )}
               {field.hint && <span className="field-hint" id={`${id}-hint`}>{field.hint}</span>}
               <FieldError id={`${id}-error`}>{error}</FieldError>
             </label>

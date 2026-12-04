@@ -4,6 +4,7 @@
 // backend (api/document_fields.py, served by GET /api/document-fields/).
 import React from 'react'
 import { apiFetch } from './apiClient'
+import { isValidTin, parseTin } from './tin'
 
 export const FLAG_META = {
   expired: { label: 'Expired', className: 'doc-flag doc-flag--expired' },
@@ -33,6 +34,20 @@ const todayIso = () => {
   return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10)
 }
 
+// What a detail input keeps of what was typed or pasted: an RDO code is 2-3
+// digits and an optional letter ("083A"); any other text field is cut at its
+// max_length. The TIN has its own grouped input (components/DocumentDetails.jsx).
+export function sanitizeDetailValue(field, raw) {
+  const value = String(raw ?? '')
+  if (field?.format === 'rdo_code') {
+    const cleaned = value.toUpperCase().replace(/[^0-9A-Z]/g, '')
+    const digits = cleaned.match(/^\d{0,3}/)[0]
+    const letter = digits.length >= 2 ? (cleaned.slice(digits.length).match(/^[A-Z]/)?.[0] || '') : ''
+    return digits + letter
+  }
+  return field?.max_length ? value.slice(0, field.max_length) : value
+}
+
 // The same checks the backend makes, so most problems show before submitting.
 // The backend stays the authority.
 export function detailProblems(spec, values = {}, label = 'Document') {
@@ -45,9 +60,14 @@ export function detailProblems(spec, values = {}, label = 'Document') {
       if (field.required) problems[field.key] = `${label}: ${field.label} is required.`
       return
     }
-    if (field.key === 'tin') {
-      const digits = value.replace(/[\s-]/g, '')
-      if (!/^\d{9,12}$/.test(digits)) problems.tin = `${label}: Enter the TIN as 9 to 12 digits (dashes and spaces are fine).`
+    if (field.format === 'tin' || field.key === 'tin') {
+      if (/[^\d\s-]/.test(value) || !isValidTin(parseTin(value))) {
+        problems[field.key] = `${label}: Enter a 9-digit TIN, with an optional 3- or 5-digit branch code, e.g. 123-456-789-000.`
+      }
+    } else if (field.format === 'rdo_code' && !/^\d{2,3}[A-Za-z]?$/.test(value)) {
+      problems[field.key] = `${label}: Enter the RDO code as on the form, e.g. 081 or 083A.`
+    } else if (field.max_length && value.length > field.max_length) {
+      problems[field.key] = `${label}: ${field.label} must be ${field.max_length} characters or fewer.`
     }
   })
   const startKey = ['date_issued', 'date_registered'].find((key) => values[key])

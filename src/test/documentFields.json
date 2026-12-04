@@ -13,14 +13,18 @@
      "label": "Permit no.",
      "type": "text",
      "required": true,
-     "hint": ""
+     "hint": "",
+     "max_length": 200,
+     "format": ""
     },
     {
      "key": "issuing_lgu",
      "label": "Issuing LGU",
      "type": "text",
      "required": true,
-     "hint": "City or municipality that issued the permit"
+     "hint": "City or municipality that issued the permit",
+     "max_length": 200,
+     "format": ""
     },
     {
      "key": "date_issued",
@@ -51,14 +55,18 @@
      "label": "Permit no.",
      "type": "text",
      "required": true,
-     "hint": ""
+     "hint": "",
+     "max_length": 200,
+     "format": ""
     },
     {
      "key": "issuing_lgu",
      "label": "Issuing LGU",
      "type": "text",
      "required": true,
-     "hint": "City or municipality that issued the permit"
+     "hint": "City or municipality that issued the permit",
+     "max_length": 200,
+     "format": ""
     },
     {
      "key": "date_issued",
@@ -88,7 +96,9 @@
      "label": "PhilGEPS registration no.",
      "type": "text",
      "required": true,
-     "hint": ""
+     "hint": "",
+     "max_length": 200,
+     "format": ""
     },
     {
      "key": "valid_until",
@@ -111,21 +121,27 @@
      "label": "TIN",
      "type": "text",
      "required": true,
-     "hint": ""
+     "hint": "e.g. 123-456-789-000",
+     "max_length": 17,
+     "format": "tin"
     },
     {
      "key": "rdo_code",
      "label": "RDO code",
      "type": "text",
      "required": true,
-     "hint": ""
+     "hint": "e.g. 081 or 083A",
+     "max_length": 4,
+     "format": "rdo_code"
     },
     {
      "key": "registered_name",
      "label": "Registered name",
      "type": "text",
      "required": true,
-     "hint": ""
+     "hint": "",
+     "max_length": 200,
+     "format": ""
     },
     {
      "key": "date_registered",
@@ -148,7 +164,9 @@
      "label": "Reference no.",
      "type": "text",
      "required": true,
-     "hint": ""
+     "hint": "",
+     "max_length": 200,
+     "format": ""
     },
     {
      "key": "date_issued",
@@ -178,14 +196,18 @@
      "label": "DTI registration no.",
      "type": "text",
      "required": true,
-     "hint": ""
+     "hint": "",
+     "max_length": 200,
+     "format": ""
     },
     {
      "key": "registered_name",
      "label": "Registered business name",
      "type": "text",
      "required": true,
-     "hint": ""
+     "hint": "",
+     "max_length": 200,
+     "format": ""
     },
     {
      "key": "date_registered",
@@ -215,14 +237,18 @@
      "label": "SEC registration no.",
      "type": "text",
      "required": true,
-     "hint": ""
+     "hint": "",
+     "max_length": 200,
+     "format": ""
     },
     {
      "key": "registered_name",
      "label": "Registered name",
      "type": "text",
      "required": true,
-     "hint": ""
+     "hint": "",
+     "max_length": 200,
+     "format": ""
     },
     {
      "key": "date_registered",
@@ -245,14 +271,18 @@
      "label": "CDA registration no.",
      "type": "text",
      "required": true,
-     "hint": ""
+     "hint": "",
+     "max_length": 200,
+     "format": ""
     },
     {
      "key": "registered_name",
      "label": "Registered name",
      "type": "text",
      "required": true,
-     "hint": ""
+     "hint": "",
+     "max_length": 200,
+     "format": ""
     },
     {
      "key": "date_registered",
@@ -273,14 +303,18 @@
      "label": "Document title",
      "type": "text",
      "required": true,
-     "hint": "e.g. ISO 9001 certificate"
+     "hint": "e.g. ISO 9001 certificate",
+     "max_length": 200,
+     "format": ""
     },
     {
      "key": "reference_no",
      "label": "Reference no.",
      "type": "text",
      "required": false,
-     "hint": ""
+     "hint": "",
+     "max_length": 200,
+     "format": ""
     },
     {
      "key": "valid_until",

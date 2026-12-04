@@ -63,12 +63,31 @@ class DetailValidationTests(TestCase):
     def test_bad_tin(self):
         details = {**sample_details('bir_registration'), 'tin': '12-34'}
         _, errors = document_fields.validate_details('bir_registration', details, TODAY())
-        self.assertIn('9 to 12 digits', errors['tin'])
+        self.assertIn('9-digit TIN', errors['tin'])
 
     def test_tin_with_dashes_and_spaces_is_fine(self):
         details = {**sample_details('bir_registration'), 'tin': '123 456-789'}
         _, errors = document_fields.validate_details('bir_registration', details, TODAY())
         self.assertEqual(errors, {})
+
+    def test_tin_takes_a_3_or_5_digit_branch_code_only(self):
+        for tin, ok in (('123-456-789-000', True), ('123-456-789-00000', True),
+                        ('123-456-789-0', False), ('123-456-789-0000', False), ('123-456-789-000000', False)):
+            details = {**sample_details('bir_registration'), 'tin': tin}
+            _, errors = document_fields.validate_details('bir_registration', details, TODAY())
+            self.assertEqual('tin' not in errors, ok, tin)
+
+    def test_rdo_code_longer_than_4_characters_is_refused(self):
+        details = {**sample_details('bir_registration'), 'rdo_code': '0811A'}
+        _, errors = document_fields.validate_details('bir_registration', details, TODAY())
+        self.assertIn('4 characters or fewer', errors['rdo_code'])
+
+    def test_config_gives_text_fields_a_max_length_and_format(self):
+        bir = {f['key']: f for f in document_fields.config_payload()['bir_registration']['fields']}
+        self.assertEqual((bir['tin']['max_length'], bir['tin']['format']), (17, 'tin'))
+        self.assertEqual((bir['rdo_code']['max_length'], bir['rdo_code']['format']), (4, 'rdo_code'))
+        self.assertEqual(bir['registered_name']['max_length'], document_fields.MAX_TEXT_LENGTH)
+        self.assertNotIn('max_length', bir['date_registered'])
 
     def test_future_issue_date(self):
         details = {**sample_details('tax_clearance'), 'date_issued': (TODAY() + timedelta(days=1)).isoformat()}

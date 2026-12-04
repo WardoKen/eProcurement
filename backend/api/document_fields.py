@@ -17,11 +17,23 @@ TEXT = 'text'
 DATE = 'date'
 MAX_TEXT_LENGTH = 200
 
+# Input formats the frontend enforces while typing (components/DocumentDetails.jsx);
+# the validators below enforce the same on the server.
+TIN_FORMAT = 'tin'
+RDO_FORMAT = 'rdo_code'
+
+# A 9-digit TIN, optionally followed by a 3-digit (older "000") or 5-digit
+# (newer "00000") branch code: the same rule as the profile TIN (src/lib/tin.js).
+TIN_LENGTHS = (9, 12, 14)
+# "123-456-789-00000": 14 digits and 3 separators.
+TIN_MAX_LENGTH = 17
+RDO_MAX_LENGTH = 4
+
 
 def _tin_problem(value):
     digits = re.sub(r'[\s-]', '', value)
-    if not digits.isdigit() or not 9 <= len(digits) <= 12:
-        return 'Enter the TIN as 9 to 12 digits (dashes and spaces are fine).'
+    if not digits.isdigit() or len(digits) not in TIN_LENGTHS:
+        return 'Enter a 9-digit TIN, with an optional 3- or 5-digit branch code, e.g. 123-456-789-000.'
     return ''
 
 
@@ -39,6 +51,10 @@ class Field:
     required: bool = True
     validator: Optional[Callable[[str], str]] = None
     hint: str = ''
+    # Most characters a text field takes; the input stops accepting more.
+    max_length: int = MAX_TEXT_LENGTH
+    # How the input filters what is typed: '' (free text), TIN_FORMAT or RDO_FORMAT.
+    format: str = ''
 
 
 @dataclass(frozen=True)
@@ -79,8 +95,10 @@ DOCUMENT_SPECS = {
     ),
     'bir_registration': DocumentSpec(
         fields=(
-            Field('tin', 'TIN', validator=_tin_problem),
-            Field('rdo_code', 'RDO code', validator=_rdo_problem),
+            Field('tin', 'TIN', validator=_tin_problem, hint='e.g. 123-456-789-000',
+                  max_length=TIN_MAX_LENGTH, format=TIN_FORMAT),
+            Field('rdo_code', 'RDO code', validator=_rdo_problem, hint='e.g. 081 or 083A',
+                  max_length=RDO_MAX_LENGTH, format=RDO_FORMAT),
             Field('registered_name', 'Registered name'),
             Field('date_registered', 'Date registered', DATE),
         ),
@@ -172,7 +190,10 @@ def config_payload():
             'expires': spec.expires,
             'identifier': list(spec.identifier),
             'fields': [
-                {'key': f.key, 'label': f.label, 'type': f.type, 'required': f.required, 'hint': f.hint}
+                {
+                    'key': f.key, 'label': f.label, 'type': f.type, 'required': f.required, 'hint': f.hint,
+                    **({} if f.type == DATE else {'max_length': f.max_length, 'format': f.format}),
+                }
                 for f in spec.fields
             ],
         }
@@ -217,8 +238,8 @@ def validate_details(doc_type, raw, today):
                 continue
             value = parsed.isoformat()
         else:
-            if len(value) > MAX_TEXT_LENGTH:
-                errors[item.key] = f'{label}: {item.label} must be {MAX_TEXT_LENGTH} characters or fewer.'
+            if len(value) > item.max_length:
+                errors[item.key] = f'{label}: {item.label} must be {item.max_length} characters or fewer.'
                 continue
             problem = item.validator(value) if item.validator else ''
             if problem:
