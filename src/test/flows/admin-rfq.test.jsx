@@ -279,6 +279,112 @@ describe('assign categories', () => {
     await waitFor(() => expect(api.find('POST', '/api/pr/43/items/categories/')).toHaveLength(1))
   })
 
+  it('"Also fits" shows a valid second category and uses it when clicked', async () => {
+    signIn(adminUser)
+    installApi({
+      ...aiRoutes,
+      'GET /api/pr/43/ai-categories/': { json: { available: true, suggestions: {
+        100: {
+          category: 'IT Equipment', confidence: 'medium', reason: 'Computer hardware.',
+          alternative_category: 'Janitorial Services', alternative_reason: 'Unlikely.',
+        },
+        // Not a known category: no link is shown for it.
+        101: {
+          category: 'Janitorial Services', confidence: 'high', reason: 'Cleaning tool.',
+          alternative_category: 'Spaceships', alternative_reason: 'Invented.',
+        },
+      } } },
+    })
+    const { user } = renderAt('/admin')
+    await openAssignCategories(user)
+
+    const alsoFits = await screen.findByRole('button', { name: 'Also fits: use Janitorial Services for item 1' })
+    expect(alsoFits).toHaveTextContent('Also fits: Janitorial Services')
+    expect(screen.queryByText(/Also fits: Spaceships/)).not.toBeInTheDocument()
+
+    await user.click(alsoFits)
+    expect(screen.getByRole('combobox', { name: 'Category for item 1' })).toHaveValue('Janitorial Services')
+    expect(alsoFits).toBeDisabled()
+  })
+
+  const relatedRoutes = {
+    ...routes,
+    'GET /api/pr/list/': { json: [{ ...numberedPr, category: '' }] },
+    'GET /api/categories/': { json: [
+      { id: 1, name: 'Audio and Visual Equipment' },
+      { id: 2, name: 'Photographic Equipment' },
+      { id: 3, name: 'IT Equipment' },
+      { id: 4, name: 'Janitorial Services' },
+    ] },
+    'GET /api/categories/related/': { json: { groups: [['Audio and Visual Equipment', 'Photographic Equipment']] } },
+    'GET /api/pr/43/items/': { json: [
+      { id: 100, item_description: 'Projector', quantity: 1, unit_cost: 30000, category: 'Audio and Visual Equipment' },
+      { id: 101, item_description: 'Digital camera', quantity: 1, unit_cost: 40000, category: '' },
+      { id: 102, item_description: 'Laptop', quantity: 1, unit_cost: 50000, category: 'IT Equipment' },
+    ] },
+    'POST /api/pr/43/items/categories/': { json: { ok: true } },
+  }
+
+  it('offers to keep related categories together and changes only the related items', async () => {
+    signIn(adminUser)
+    const api = installApi({
+      ...relatedRoutes,
+      // The camera counts under its AI suggestion until a category is chosen.
+      'GET /api/pr/43/ai-categories/': { json: { available: true, suggestions: {
+        101: { category: 'Photographic Equipment', confidence: 'high', reason: 'A camera.' },
+        102: { category: 'IT Equipment', confidence: 'high', reason: 'A laptop.' },
+      } } },
+    })
+    const { user } = renderAt('/admin')
+    await openAssignCategories(user)
+
+    const notice = await screen.findByRole('region', { name: 'Related categories' })
+    expect(notice).toHaveTextContent(
+      'These items fall under 2 related categories (Audio and Visual Equipment, Photographic Equipment). '
+      + 'Keeping them under one category lets you send a single RFQ.',
+    )
+    expect(within(notice).getAllByRole('button').map((button) => button.textContent)).toEqual([
+      'Use Audio and Visual Equipment for all',
+      'Use Photographic Equipment for all',
+    ])
+    // Nothing is saved by the notice itself.
+    expect(api.mutations()).toHaveLength(0)
+
+    await user.click(within(notice).getByRole('button', { name: 'Use Photographic Equipment for all' }))
+    expect(screen.getByRole('combobox', { name: 'Category for item 1' })).toHaveValue('Photographic Equipment')
+    expect(screen.getByRole('combobox', { name: 'Category for item 2' })).toHaveValue('Photographic Equipment')
+    expect(screen.getByRole('combobox', { name: 'Category for item 3' })).toHaveValue('IT Equipment')
+    // The related items now share one category, so the notice goes away.
+    expect(screen.queryByRole('region', { name: 'Related categories' })).not.toBeInTheDocument()
+    expect(api.mutations()).toHaveLength(0)
+
+    await user.click(screen.getByRole('button', { name: /save categories and continue/i }))
+    await waitFor(() => expect(api.find('POST', '/api/pr/43/items/categories/')).toHaveLength(1))
+    expect(api.find('POST', '/api/pr/43/items/categories/')[0].body).toEqual({
+      assignments: [
+        { item_id: 100, category: 'Photographic Equipment' },
+        { item_id: 101, category: 'Photographic Equipment' },
+        { item_id: 102, category: 'IT Equipment' },
+      ],
+    })
+  })
+
+  it('shows no keep-together notice when the categories are not related', async () => {
+    signIn(adminUser)
+    installApi({
+      ...relatedRoutes,
+      'GET /api/pr/43/ai-categories/': { json: { available: true, suggestions: {
+        101: { category: 'Janitorial Services', confidence: 'low', reason: 'Guess.' },
+      } } },
+    })
+    const { user } = renderAt('/admin')
+    await openAssignCategories(user)
+
+    // Audio and Visual Equipment, Janitorial Services and IT Equipment are not a related group.
+    await screen.findByRole('button', { name: 'Use suggested category Janitorial Services for item 2' })
+    expect(screen.queryByRole('region', { name: 'Related categories' })).not.toBeInTheDocument()
+  })
+
   it('a failed AI request shows the same fallback message', async () => {
     signIn(adminUser)
     installApi({ ...aiRoutes, 'GET /api/pr/43/ai-categories/': { status: 500, json: {} } })

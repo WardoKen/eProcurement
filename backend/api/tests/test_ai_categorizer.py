@@ -182,3 +182,114 @@ class AICategorySuggestionTests(TestCase):
         response, make_client = self._get(_fake_client([]))
         self.assertEqual(response.status_code, 403)
         make_client.assert_not_called()
+
+    def test_alternative_category_is_kept_when_valid(self):
+        _login_as(self.client, 'admin')
+        fake = _fake_client([
+            {
+                'item_id': self.laptop.id, 'category': 'IT Equipment', 'confidence': 'medium',
+                'reason': 'Computer hardware.',
+                'alternative_category': 'janitorial  supplies', 'alternative_reason': 'Unlikely, but allowed.',
+            },
+        ])
+
+        response, _ = self._get(fake)
+
+        self.assertEqual(response.json()['suggestions'], {
+            str(self.laptop.id): {
+                'category': 'IT Equipment', 'confidence': 'medium', 'reason': 'Computer hardware.',
+                'alternative_category': 'Janitorial Supplies', 'alternative_reason': 'Unlikely, but allowed.',
+            },
+        })
+        schema = fake.models.generate_content.call_args.kwargs['config'].response_schema['items']
+        self.assertIn('alternative_category', schema['properties'])
+        self.assertIn('alternative_reason', schema['properties'])
+        self.assertNotIn('alternative_category', schema['required'])
+
+    def test_alternative_category_is_dropped_when_invalid_or_same_as_main(self):
+        _login_as(self.client, 'admin')
+        fake = _fake_client([
+            {
+                'item_id': self.laptop.id, 'category': 'IT Equipment', 'confidence': 'high', 'reason': 'Laptop.',
+                'alternative_category': 'Spaceships', 'alternative_reason': 'Invented.',
+            },
+            {
+                'item_id': self.mop.id, 'category': 'Janitorial Supplies', 'confidence': 'high', 'reason': 'Mop.',
+                'alternative_category': 'JANITORIAL SUPPLIES', 'alternative_reason': 'Same as the main one.',
+            },
+        ])
+
+        response, _ = self._get(fake)
+
+        self.assertEqual(response.json()['suggestions'], {
+            str(self.laptop.id): {'category': 'IT Equipment', 'confidence': 'high', 'reason': 'Laptop.'},
+            str(self.mop.id): {'category': 'Janitorial Supplies', 'confidence': 'high', 'reason': 'Mop.'},
+        })
+
+    def test_retired_alternative_category_is_dropped(self):
+        _login_as(self.client, 'admin')
+        fake = _fake_client([
+            {
+                'item_id': self.laptop.id, 'category': 'IT Equipment', 'confidence': 'high', 'reason': 'Laptop.',
+                'alternative_category': 'Retired Category', 'alternative_reason': 'Inactive.',
+            },
+        ])
+
+        response, _ = self._get(fake)
+
+        self.assertNotIn('alternative_category', response.json()['suggestions'][str(self.laptop.id)])
+
+    def test_ampersand_and_and_are_treated_as_equal(self):
+        _login_as(self.client, 'admin')
+        Category.objects.update_or_create(name='Audio and Visual Equipment', defaults={'is_active': True})
+        Category.objects.update_or_create(name='Parts & Peripheral', defaults={'is_active': True})
+        fake = _fake_client([
+            {
+                'item_id': self.laptop.id, 'category': 'Parts and Peripheral', 'confidence': 'high', 'reason': 'Parts.',
+                'alternative_category': 'Audio & Visual  Equipment', 'alternative_reason': 'Has a screen.',
+            },
+            # Close is not enough: anything else still has to match exactly.
+            {'item_id': self.mop.id, 'category': 'Audio-Visual Equipment', 'confidence': 'high', 'reason': 'Hyphen.'},
+        ])
+
+        response, _ = self._get(fake)
+
+        self.assertEqual(response.json()['suggestions'], {
+            str(self.laptop.id): {
+                'category': 'Parts & Peripheral', 'confidence': 'high', 'reason': 'Parts.',
+                'alternative_category': 'Audio and Visual Equipment', 'alternative_reason': 'Has a screen.',
+            },
+        })
+
+
+class RelatedCategoriesTests(TestCase):
+    url = '/api/categories/related/'
+
+    def test_only_groups_with_two_active_categories_are_returned(self):
+        _login_as(self.client, 'admin')
+        Category.objects.update(is_active=False)
+        for name in (
+            'Audio and Visual Equipment', 'Photographic Equipment',
+            'Information Technology', 'Information Technology Parts and Peripheral',
+            'Drugs and Medicines',  # its partner is inactive
+        ):
+            Category.objects.update_or_create(name=name, defaults={'is_active': True})
+
+        response = self.client.get(self.url)
+
+        self.assertEqual(response.status_code, 200)
+        # Names come back spelled as in the DB ("and", not the config's "&").
+        self.assertEqual(response.json(), {'groups': [
+            ['Audio and Visual Equipment', 'Photographic Equipment'],
+            ['Information Technology', 'Information Technology Parts and Peripheral'],
+        ]})
+
+    def test_seeded_categories_cover_every_configured_group(self):
+        from api.related_categories import RELATED_CATEGORY_GROUPS, related_category_groups
+
+        self.assertEqual(len(related_category_groups()), len(RELATED_CATEGORY_GROUPS))
+
+    def test_endpoint_requires_admin(self):
+        self.assertEqual(self.client.get(self.url).status_code, 401)
+        _login_as(self.client, 'buyer')
+        self.assertEqual(self.client.get(self.url).status_code, 403)

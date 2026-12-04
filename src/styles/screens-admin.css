@@ -603,6 +603,27 @@
 .cat-ai-confidence { flex: none; padding: 0 6px; border-radius: var(--radius-pill); background: var(--surface); color: var(--ink-2); font-size: 11px; font-weight: 650; text-transform: uppercase; letter-spacing: 0.03em; }
 .cat-ai-confidence.is-low { color: var(--danger); }
 .cat-ai-reason { max-width: 40ch; margin: 4px 0 0; color: var(--ink-2); font-size: 12px; line-height: 1.4; }
+/* A second category the AI thinks also fits: click to use it */
+.cat-ai-alternative {
+  display: block;
+  margin: 4px 0 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--jade-deep);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  text-align: left;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.cat-ai-alternative:disabled { color: var(--ink-2); text-decoration: none; cursor: default; }
+/* Keep-together notice above the table */
+.cat-related-group + .cat-related-group { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--rule); }
+.cat-related-group p { margin: 0; }
+.cat-related-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 
 /* Searchable select (floats in a body portal) */
 .searchable-select { position: relative; min-width: 220px; }

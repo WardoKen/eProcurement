@@ -27,6 +27,7 @@ urlpatterns = [
     path('health/', views.health, name='health'),
     path('roles/', views.get_roles, name='get_roles'),
     path('categories/', views.categories_view, name='categories'),
+    path('categories/related/', views.related_categories_view, name='related_categories'),
     path('public/opportunities/', views.public_opportunities, name='public_opportunities'),
     path('pr/<int:pr_id>/posting/', views.pr_posting_view, name='pr_posting'),
     path('register/', views.register, name='register'),

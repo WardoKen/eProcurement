@@ -55,7 +55,7 @@ from .models import Role, Supplier, User, SupplierDocument, Category, SupplierCa
 from .models import PurchaseRequest, PurchaseRequestItem, PRNumberSequence, PRNumberFormat, PRNotificationSettings, Quotation, Notification, RFQ, RFQItem
 from .models import AuditLog, PRAuditLog, PRPostingLog, SupplierChangeLog
 from .auth import require_auth
-from . import ai_categorizer, audit, bac_emails, document_fields, eligibility, file_store, pr_changes, pr_posting, signature_review, pr_progress, supplier_attention, supplier_changes, supplier_documents, supplier_emails, supplier_onboarding, supplier_scoring
+from . import ai_categorizer, audit, bac_emails, document_fields, eligibility, file_store, pr_changes, pr_posting, related_categories, signature_review, pr_progress, supplier_attention, supplier_changes, supplier_documents, supplier_emails, supplier_onboarding, supplier_scoring
 from .mail import send_with_retry
 from .rfq import procurement_checks
 from .file_validation import UploadKind, FileValidationError, validate_upload
@@ -5019,6 +5019,18 @@ def pr_ai_category_suggestions(request, pr_id):
         'available': True,
         'suggestions': {str(item_id): suggestion for item_id, suggestion in suggestions.items()},
     })
+
+
+@require_GET
+@require_auth(role='admin')
+def related_categories_view(request):
+    """Groups of related active categories (api/related_categories.py).
+
+    The Assign Categories screen uses them to suggest keeping a PR's related
+    items under one category, so a single RFQ covers them. Separate from the
+    AI suggestions so the hint works without the AI and without waiting for it.
+    """
+    return JsonResponse({'groups': related_categories.related_category_groups()})
 
 
 def _item_brief(item):

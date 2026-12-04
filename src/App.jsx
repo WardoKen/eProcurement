@@ -104,6 +104,7 @@ import ProcurementStepper from './components/ui/ProcurementStepper'
 import useTableControls from './components/ui/useTableControls'
 import { DateRangeFields, Pagination, SortableHeader, TableToolbar } from './components/ui/TableParts'
 import { apiFetch } from './lib/apiClient'
+import { splitRelatedGroups } from './lib/relatedCategories'
 import { exportQuery, localDateKey, withinDateRange } from './lib/dateRange'
 import { UPLOAD_KINDS, acceptAttr, acceptedTypesLabel, fileTypeLabel, formatFileSize, validateFile } from './lib/fileValidation'
 import './index.css'
@@ -1369,11 +1370,14 @@ const AssignCategories = ({ prId, apiBase, onComplete, onBack }) => {
   const [saving, setSaving] = React.useState(false)
   const [error, setError] = React.useState('')
   const [touched, setTouched] = React.useState(false)
-  // AI-suggested categories by item id ({category, confidence, reason}),
+  // AI-suggested categories by item id ({category, confidence, reason}, plus
+  // alternative_category/alternative_reason when a second one also fits),
   // shown beside each dropdown. Nothing is applied until the BAC picks one.
   const [aiSuggestions, setAiSuggestions] = React.useState({})
   // 'idle' | 'loading' | 'ready' | 'unavailable'
   const [aiStatus, setAiStatus] = React.useState('idle')
+  // Groups of related category names, for the keep-together notice.
+  const [relatedGroups, setRelatedGroups] = React.useState([])
 
   // The parent keys this component by prId, so a new PR remounts it with
   // fresh loading/error state instead of resetting them here.
@@ -1397,6 +1401,12 @@ const AssignCategories = ({ prId, apiBase, onComplete, onBack }) => {
       })
       .catch((err) => { setError(err.message || 'Failed to load data'); setLoading(false) })
 
+    // Only a hint: without it the screen works as before.
+    apiFetch(`${apiBase}/api/categories/related/`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => setRelatedGroups(Array.isArray(data?.groups) ? data.groups : []))
+      .catch(() => setRelatedGroups([]))
+
     // Suggestions load on their own after the items; the table is usable
     // meanwhile, and a failure only means no suggestions are shown.
     function loadAiSuggestions(cats) {
@@ -1408,7 +1418,15 @@ const AssignCategories = ({ prId, apiBase, onComplete, onBack }) => {
           if (!data?.available) { setAiStatus('unavailable'); return }
           const valid = {}
           for (const [itemId, suggestion] of Object.entries(data.suggestions || {})) {
-            if (suggestion && known.has(suggestion.category)) valid[itemId] = suggestion
+            if (!suggestion || !known.has(suggestion.category)) continue
+            const alternative = suggestion.alternative_category
+            const main = { ...suggestion }
+            // The second choice is only offered when it is a different, known category.
+            if (!alternative || alternative === suggestion.category || !known.has(alternative)) {
+              delete main.alternative_category
+              delete main.alternative_reason
+            }
+            valid[itemId] = main
           }
           setAiSuggestions(valid)
           setAiStatus('ready')
@@ -1426,6 +1444,21 @@ const AssignCategories = ({ prId, apiBase, onComplete, onBack }) => {
 
   function chooseCategory(itemId, name) {
     setAssignments((prev) => ({ ...prev, [itemId]: name }))
+  }
+
+  // Related categories the items are split across (chosen, else AI-suggested).
+  const relatedSplits = React.useMemo(
+    () => splitRelatedGroups(items, assignments, aiSuggestions, relatedGroups),
+    [items, assignments, aiSuggestions, relatedGroups],
+  )
+
+  // Puts every item of one related group under one category. Saved with the rest.
+  function applyCategoryToAll(itemIds, name) {
+    setAssignments((prev) => {
+      const next = { ...prev }
+      for (const itemId of itemIds) next[itemId] = name
+      return next
+    })
   }
 
   // The suggestion column shows while suggestions load and once they arrive;
@@ -1486,6 +1519,26 @@ const AssignCategories = ({ prId, apiBase, onComplete, onBack }) => {
         <div className="alert alert-info" role="status" style={{ marginBottom: 14 }}>
           AI suggestions are unavailable right now. Please assign categories manually.
         </div>
+      )}
+
+      {relatedSplits.length > 0 && (
+        <section className="alert alert-info cat-related-notice" aria-label="Related categories" style={{ marginBottom: 14 }}>
+          {relatedSplits.map((split) => (
+            <div key={split.categories.join('|')} className="cat-related-group">
+              <p>
+                These items fall under {split.categories.length} related categories ({split.categories.join(', ')}).
+                Keeping them under one category lets you send a single RFQ.
+              </p>
+              <div className="cat-related-actions">
+                {split.categories.map((name) => (
+                  <button key={name} type="button" className="btn-secondary btn-sm" onClick={() => applyCategoryToAll(split.itemIds, name)}>
+                    Use {name} for all
+                  </button>
+                ))}
+              </div>
+            </div>
+          ))}
+        </section>
       )}
 
       <div className="card" style={{ overflow: 'auto', marginBottom: 18 }}>
@@ -1549,6 +1602,18 @@ const AssignCategories = ({ prId, apiBase, onComplete, onBack }) => {
                             <span className={`cat-ai-confidence is-${ai.confidence}`}>{ai.confidence}</span>
                           </button>
                           {ai.reason && <p className="cat-ai-reason">{ai.reason}</p>}
+                          {ai.alternative_category && (
+                            <button
+                              type="button"
+                              className="cat-ai-alternative"
+                              onClick={() => chooseCategory(item.id, ai.alternative_category)}
+                              disabled={assigned === ai.alternative_category}
+                              title={ai.alternative_reason || undefined}
+                              aria-label={`Also fits: use ${ai.alternative_category} for item ${idx + 1}`}
+                            >
+                              Also fits: {ai.alternative_category}
+                            </button>
+                          )}
                         </>
                       )}
                     </td>
