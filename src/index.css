@@ -1602,29 +1602,6 @@ textarea:focus {
   font-weight: 600;
 }
 
-.progress-card {
-  background: var(--sunk);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-panel);
-  padding: 16px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.progress-track {
-  height: 10px;
-  border-radius: var(--radius-control);
-  overflow: hidden;
-  background: var(--rule);
-}
-
-.progress-fill {
-  height: 100%;
-  border-radius: inherit;
-  background: var(--surface);
-}
-
 @media (max-width: 900px) {
   .field-grid,
   .upload-grid,

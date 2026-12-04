@@ -65,7 +65,6 @@ export default function SupplierRegistration({ apiBase = DEFAULT_API_BASE }) {
   const errorSummaryRef = React.useRef(null)
   const [message, setMessage] = React.useState('')
   const [submitting, setSubmitting] = React.useState(false)
-  const [uploadProgress, setUploadProgress] = React.useState(0)
   const [submitted, setSubmitted] = React.useState(false)
   const [successModalOpen, setSuccessModalOpen] = React.useState(false)
   const [referenceNumber, setReferenceNumber] = React.useState('')
@@ -244,7 +243,6 @@ export default function SupplierRegistration({ apiBase = DEFAULT_API_BASE }) {
     if (!validateStep(4)) return
 
     setSubmitting(true)
-    setUploadProgress(0)
 
     const formData = new FormData()
     formData.append('companyName', form.companyName.trim())
@@ -271,11 +269,6 @@ export default function SupplierRegistration({ apiBase = DEFAULT_API_BASE }) {
 
     const xhr = new XMLHttpRequest()
     xhr.open('POST', `${apiBase.replace(/\/$/, '')}/api/suppliers/register`)
-    xhr.upload.onprogress = (event) => {
-      if (event.lengthComputable) {
-        setUploadProgress(Math.round((event.loaded / event.total) * 100))
-      }
-    }
     xhr.onload = () => {
       setSubmitting(false)
       if (xhr.status >= 200 && xhr.status < 300) {
@@ -313,7 +306,6 @@ export default function SupplierRegistration({ apiBase = DEFAULT_API_BASE }) {
         setOtherEligibilityFiles([])
         setDocumentDetails({})
         setOtherDetails([])
-        setUploadProgress(0)
       } else {
         try {
           const response = JSON.parse(xhr.responseText || '{}')
@@ -769,15 +761,6 @@ export default function SupplierRegistration({ apiBase = DEFAULT_API_BASE }) {
         )}
 
         {message && <div className="success-message" role="status">{message}</div>}
-
-        {submitting && (
-          <div className="progress-card" role="status" aria-live="polite">
-            <div className="progress-track" role="progressbar" aria-label="Upload progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={uploadProgress}>
-              <div className="progress-fill" style={{ width: `${uploadProgress}%` }} />
-            </div>
-            <span>{uploadProgress}% uploaded</span>
-          </div>
-        )}
 
         <div className="form-actions wizard-actions">
           {step > 1 && !submitted && <button type="button" className="btn-secondary" onClick={goBack}>Back</button>}
