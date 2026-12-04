@@ -15,10 +15,6 @@ exports[`vendor registration wizard > submits the full registration as multipart
     "Cebu City",
   ],
   [
-    "tin",
-    "123-456-789-000",
-  ],
-  [
     "contactPerson",
     "Jo Reyes",
   ],

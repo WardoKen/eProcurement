@@ -187,6 +187,15 @@ class SupplierRegistrationOtherDocumentsTests(TestCase):
         saved = SupplierDocument.objects.filter(supplier=supplier, doc_type='other_eligibility')
         self.assertEqual(sorted(saved.values_list('original_name', flat=True)), ['extra-0.pdf', 'extra-1.pdf', 'extra-2.pdf'])
 
+    def test_the_profile_tin_comes_from_the_bir_registration(self):
+        # The form no longer asks for the TIN in step 1; the BIR details carry it.
+        details = json.loads(registration_details())
+        details['bir_registration']['tin'] = '987654321000'
+        response = self._post(document_details=json.dumps(details))
+
+        self.assertEqual(response.status_code, 201, response.content)
+        self.assertEqual(Supplier.objects.get(email='jane@example.com').tin, '987-654-321-000')
+
     def test_more_than_the_limit_is_rejected(self):
         response = self._post(other_eligibility=self._pdfs(11))
 

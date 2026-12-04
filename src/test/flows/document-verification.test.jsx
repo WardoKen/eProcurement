@@ -243,7 +243,8 @@ describe('vendor side', () => {
     const { user } = renderAt('/supplier/register')
     await user.type(screen.getByLabelText(/company \/ vendor name/i), 'Acme Supplies, Inc.')
     await user.type(screen.getByLabelText(/business address/i), 'Cebu City')
-    await user.type(screen.getByLabelText(/tin number/i), '123456789000')
+    // The TIN is asked for once, with the BIR Registration in step 3.
+    expect(screen.queryByLabelText(/tin/i)).not.toBeInTheDocument()
     await user.type(screen.getByLabelText(/contact person/i), 'Jo Reyes')
     await user.type(screen.getByLabelText(/email address/i), 'sales@acme.ph')
     await user.type(screen.getByLabelText(/phone number/i), '9171234567')

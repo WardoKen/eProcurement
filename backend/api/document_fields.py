@@ -258,6 +258,14 @@ def normalize_tin(value):
     return re.sub(r'\D', '', str(value or ''))
 
 
+def format_tin(value):
+    """A TIN grouped the way the profile shows it: 123-456-789-000."""
+    digits = normalize_tin(value)
+    head = [digits[start:start + 3] for start in (0, 3, 6) if digits[start:start + 3]]
+    branch = digits[9:]
+    return '-'.join(head + ([branch] if branch else []))
+
+
 def normalize_identifier(value):
     return re.sub(r'[\s-]', '', str(value or '')).upper()
 

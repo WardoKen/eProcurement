@@ -5,11 +5,9 @@ import { Check, CheckCircle } from 'lucide-react'
 import Modal from './ui/Modal'
 import { FieldError, RequiredLegend, RequiredMark } from './ui/FormParts'
 import PhoneField from './ui/PhoneField'
-import GroupedDigitsInput from './ui/GroupedDigitsInput'
 import DocumentUploadCard from './ui/DocumentUploadCard'
 import { DocumentDetailFields } from './DocumentDetails'
 import { detailProblems, useDocumentFieldConfig } from '../lib/documentDetails'
-import { TIN_EXAMPLE, formatTin, isValidTin, parseTin } from '../lib/tin'
 import { DEFAULT_PHONE_COUNTRY, findPhoneCountry, formatPhoneNumber, isValidPhoneNumber } from '../lib/phone'
 import { UPLOAD_KINDS, acceptAttr, acceptedTypesLabel, validateFile } from '../lib/fileValidation'
 import { MAX_OTHER_ELIGIBILITY_FILES, getRequiredSupplierDocuments } from '../lib/supplierDocuments'
@@ -32,7 +30,6 @@ export default function SupplierRegistration({ apiBase = DEFAULT_API_BASE }) {
     businessType: 'Sole Proprietorship',
     businessAddress: '',
     // Digits only; shown and submitted grouped as 123-456-789-000.
-    tin: '',
     contactPerson: '',
     email: '',
     // National digits only; the dial code comes from phoneCountry.
@@ -147,8 +144,6 @@ export default function SupplierRegistration({ apiBase = DEFAULT_API_BASE }) {
     if (nextStep >= 2) {
       if (!form.companyName.trim()) add('companyName', 'Company Name is required')
       if (!form.businessAddress.trim()) add('businessAddress', 'Business Address is required')
-      if (!form.tin) add('tin', 'TIN Number is required')
-      else if (!isValidTin(form.tin)) add('tin', `Enter a 9-digit TIN, with an optional 3- or 5-digit branch code, e.g. ${TIN_EXAMPLE}`)
       if (!form.contactPerson.trim()) add('contactPerson', 'Contact Person is required')
       if (!form.email.trim() || !validateEmail(form.email.trim())) add('email', 'Email address must be valid')
       if (!form.contactNumber) add('contactNumber', 'Phone Number is required')
@@ -206,7 +201,7 @@ export default function SupplierRegistration({ apiBase = DEFAULT_API_BASE }) {
   const fieldError = (key) => <FieldError id={`reg-${key}-error`}>{fieldErrors[key]}</FieldError>
   // The step a field lives on, so the summary can say where to fix it.
   const FIELD_STEP = {
-    companyName: 1, businessAddress: 1, tin: 1, contactPerson: 1, email: 1, contactNumber: 1, username: 1, password: 1, confirmPassword: 1,
+    companyName: 1, businessAddress: 1, contactPerson: 1, email: 1, contactNumber: 1, username: 1, password: 1, confirmPassword: 1,
     productsServices: 2, categories: 2,
   }
   const errorEntries = errors.map((message) => {
@@ -248,7 +243,6 @@ export default function SupplierRegistration({ apiBase = DEFAULT_API_BASE }) {
     formData.append('companyName', form.companyName.trim())
     formData.append('businessType', form.businessType)
     formData.append('businessAddress', form.businessAddress.trim())
-    formData.append('tin', formatTin(form.tin))
     formData.append('contactPerson', form.contactPerson.trim())
     formData.append('contactNumber', formatPhoneNumber(form.contactNumber, phoneCountry))
     formData.append('email', form.email.trim())
@@ -282,7 +276,6 @@ export default function SupplierRegistration({ apiBase = DEFAULT_API_BASE }) {
           companyName: '',
           businessType: 'Sole Proprietorship',
           businessAddress: '',
-          tin: '',
           contactPerson: '',
           email: '',
           contactNumber: '',
@@ -428,21 +421,6 @@ export default function SupplierRegistration({ apiBase = DEFAULT_API_BASE }) {
               {fieldLabel('businessAddress', 'Business Address')}
               <input {...fieldA11y('businessAddress')} value={form.businessAddress} onChange={(event) => updateField('businessAddress', event.target.value)} placeholder="Street, City, Province" required />
               {fieldError('businessAddress')}
-            </label>
-            <label className="form-field">
-              {fieldLabel('tin', 'TIN Number')}
-              <GroupedDigitsInput
-                {...fieldA11y('tin')}
-                inputMode="numeric"
-                autoComplete="off"
-                placeholder={`e.g. ${TIN_EXAMPLE}`}
-                required
-                digits={form.tin}
-                format={formatTin}
-                parse={(raw) => ({ digits: parseTin(raw) })}
-                onChange={({ digits }) => updateField('tin', digits)}
-              />
-              {fieldError('tin')}
             </label>
             <label className="form-field">
               {fieldLabel('contactPerson', 'Contact Person')}
@@ -696,7 +674,8 @@ export default function SupplierRegistration({ apiBase = DEFAULT_API_BASE }) {
             <p><strong>Company Name:</strong> {form.companyName || '—'}</p>
             <p><strong>Business Type:</strong> {form.businessType}</p>
             <p><strong>Business Address:</strong> {form.businessAddress || '—'}</p>
-            <p><strong>TIN:</strong> {formatTin(form.tin) || '—'}</p>
+            {/* The TIN is entered once, with the BIR Registration in step 3. */}
+            <p><strong>TIN:</strong> {documentDetails.bir_registration?.tin || '—'}</p>
             <p><strong>Contact Person:</strong> {form.contactPerson || '—'}</p>
             <p><strong>Email:</strong> {form.email || '—'}</p>
             <p><strong>Phone:</strong> {formatPhoneNumber(form.contactNumber, phoneCountry) || '—'}</p>

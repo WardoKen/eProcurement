@@ -3526,7 +3526,10 @@ def supplier_register(request):
                 company_name=sanitize_text(payload['companyName']),
                 business_type=sanitize_text(payload['businessType']) or 'Sole Proprietorship',
                 business_address=sanitize_text(payload['businessAddress']),
-                tin=sanitize_text(payload['tin']),
+                # The form asks for the TIN once, with the BIR Registration;
+                # a client that still posts the old field keeps it.
+                tin=sanitize_text(payload['tin']) or document_fields.format_tin(
+                    (document_details.get('bir_registration') or {}).get('tin')),
                 contact_person=sanitize_text(payload['contactPerson']),
                 contact_phone=sanitize_text(payload['contactNumber']),
                 email=normalized_email,

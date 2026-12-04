@@ -283,8 +283,6 @@ describe('vendor registration wizard', () => {
 
     await user.type(screen.getByLabelText(/company \/ vendor name/i), 'Acme Supplies, Inc.')
     await user.type(screen.getByLabelText(/business address/i), 'Cebu City')
-    await user.type(screen.getByLabelText(/tin number/i), '123456789000')
-    expect(screen.getByLabelText(/tin number/i)).toHaveValue('123-456-789-000')
     await user.type(screen.getByLabelText(/contact person/i), 'Jo Reyes')
     await user.type(screen.getByLabelText(/email address/i), 'sales@acme.ph')
     const phone = screen.getByLabelText(/phone number/i)
@@ -328,7 +326,6 @@ describe('vendor registration wizard', () => {
 
     await user.type(screen.getByLabelText(/company \/ vendor name/i), 'Acme Supplies, Inc.')
     await user.type(screen.getByLabelText(/business address/i), 'Cebu City')
-    await user.type(screen.getByLabelText(/tin number/i), '123456789000')
     await user.type(screen.getByLabelText(/contact person/i), 'Jo Reyes')
     await user.type(screen.getByLabelText(/email address/i), 'sales@acme.ph')
     await user.type(screen.getByLabelText(/phone number/i), '9171234567')
