@@ -105,6 +105,7 @@ import useTableControls from './components/ui/useTableControls'
 import { DateRangeFields, Pagination, SortableHeader, TableToolbar } from './components/ui/TableParts'
 import { apiFetch } from './lib/apiClient'
 import { splitRelatedGroups } from './lib/relatedCategories'
+import { productLines } from './lib/productLines'
 import { exportQuery, localDateKey, withinDateRange } from './lib/dateRange'
 import { UPLOAD_KINDS, acceptAttr, acceptedTypesLabel, fileTypeLabel, formatFileSize, validateFile } from './lib/fileValidation'
 import './index.css'
@@ -2056,6 +2057,13 @@ const rfqStatusLabelText = (status) => {
 // One collapsible procurement category group inside Supplier Matching. Its
 // suppliers, "other supplier" search and manual-RFQ action are all scoped to
 // this group only.
+// How well a supplier's own products fit one item (api/ai_item_matcher.py).
+const ITEM_MATCH_LEVELS = {
+  direct: { label: 'Direct', tone: 'tone-success' },
+  family: { label: 'Same family', tone: 'tone-warning' },
+  none: { label: 'No evidence', tone: 'tone-neutral' },
+}
+
 const ProcurementGroup = ({ group, expanded, onToggle, apiBase, issuedFor, onSelectSupplier, onManualRfq }) => {
   // Other Registered Suppliers: every supplier outside this group's category
   // match, listed as soon as the group opens and searchable by name, products
@@ -2133,6 +2141,9 @@ const ProcurementGroup = ({ group, expanded, onToggle, apiBase, issuedFor, onSel
           </div>
 
           <div className="match-section-heading"><h3>Category-Matched Suppliers</h3></div>
+          {group.suppliers.length > 0 && group.item_match_source === 'keyword' && (
+            <p className="alert alert-info match-keyword-note" role="note">AI matching unavailable - showing keyword matches.</p>
+          )}
           {group.suppliers.length === 0 ? (
             <div className="alert alert-info">
               No eligible suppliers are registered under this category. Choose from <strong>Other Registered Suppliers</strong> or add an unregistered supplier below.
@@ -2150,7 +2161,9 @@ const ProcurementGroup = ({ group, expanded, onToggle, apiBase, issuedFor, onSel
                     <div className="supplier-match-body">
                       <div><span className="match-tag match-tag-category"><Check size={12} aria-hidden="true" /> Category match</span></div>
                       {typeof s.match_score === 'number' && <div><strong>Match score:</strong> {s.match_score}/100</div>}
-                      <div>Coverage: {group.item_count}/{group.item_count} items</div>
+                      {typeof s.items_total === 'number' && (
+                        <div><strong>Coverage:</strong> {s.items_covered} of {s.items_total} item{s.items_total !== 1 ? 's' : ''}</div>
+                      )}
                       {s.contact_person && <div><strong>Contact:</strong> {s.contact_person}</div>}
                       {s.email && <div><strong>Email:</strong> {s.email}</div>}
                       <div><strong>Compliance:</strong> <span className="status-badge tone-success">{s.compliance_status || 'Eligible'} ({s.compliance_percentage ?? 100}%)</span></div>
@@ -2167,6 +2180,29 @@ const ProcurementGroup = ({ group, expanded, onToggle, apiBase, issuedFor, onSel
                         <button type="button" className="btn-sm btn-primary" onClick={() => onSelectSupplier(s, group, 'category_match')}>Request Quotation</button>
                       )}
                     </div>
+                    {Array.isArray(s.item_matches) && s.item_matches.length > 0 && (
+                      <details className="supplier-item-matches">
+                        <summary>Item matches</summary>
+                        <ul>
+                          {s.item_matches.map((m) => {
+                            const level = ITEM_MATCH_LEVELS[m.level] || ITEM_MATCH_LEVELS.none
+                            return (
+                              <li key={m.item_id}>
+                                <span className="supplier-item-match-name">{m.item_description || `Item ${m.item_id}`}</span>
+                                <span className={`status-badge ${level.tone}`}>{level.label}</span>
+                                {(m.evidence || m.reason) && (
+                                  <span className="supplier-item-match-why">
+                                    {m.evidence && <q>{m.evidence}</q>}
+                                    {m.evidence && m.reason && ' - '}
+                                    {m.reason}
+                                  </span>
+                                )}
+                              </li>
+                            )
+                          })}
+                        </ul>
+                      </details>
+                    )}
                     {Array.isArray(s.score_breakdown) && s.score_breakdown.length > 0 && (
                       <details className="supplier-score-breakdown">
                         <summary>Why this rank?</summary>
@@ -7081,7 +7117,17 @@ const Register = () => {
               <input name="businessAddress" type="text" value={formData.businessAddress} onChange={handleChange} placeholder="Business Address" required />
             </div>
             <div className="form-field">
-              <textarea name="productServiceLines" value={formData.productServiceLines} onChange={handleChange} placeholder="Product / Service Lines" rows={3} required />
+              <textarea
+                name="productServiceLines"
+                aria-label="Products / Services (one per line)"
+                aria-describedby="register-products-hint"
+                value={formData.productServiceLines}
+                onChange={handleChange}
+                placeholder={'Products / Services, one per line\nToner cartridges\nSSD'}
+                rows={5}
+                required
+              />
+              <span className="helper-text" id="register-products-hint">One per line, e.g., Toner cartridges, SSD, keyboards, IT repair.</span>
             </div>
           </section>
 
@@ -8798,7 +8844,7 @@ const getSupplierDocumentStatusMeta = (status) => {
 
 // Profile fields an approved supplier can still edit; changing any of them
 // (or the phone number, or categories) sends the account back to BAC review.
-const SUPPLIER_REVIEWED_PROFILE_FIELDS = ['business_address', 'contact_person', 'email', 'nature_of_business', 'goods_services']
+const SUPPLIER_REVIEWED_PROFILE_FIELDS = ['business_address', 'contact_person', 'email', 'nature_of_business', 'goods_services', 'products_services']
 
 const CompanyProfile = ({ supplierId, apiBaseUrl, onStatusChange, focus, onFocusDone }) => {
   const [profile, setProfile] = React.useState(null)
@@ -9132,6 +9178,16 @@ const CompanyProfile = ({ supplierId, apiBaseUrl, onStatusChange, focus, onFocus
               <span>{profile.goods_services}</span>
             </div>
             <div className="profile-row">
+              <label>Products/Services:</label>
+              {productLines(profile.products_services).length > 0 ? (
+                <ul className="profile-product-list">
+                  {productLines(profile.products_services).map((line, index) => <li key={`${index}-${line}`}>{line}</li>)}
+                </ul>
+              ) : (
+                <span>—</span>
+              )}
+            </div>
+            <div className="profile-row">
               <label>Verification Status:</label>
               <span className={`status-badge status-${profile.status.toLowerCase()}`}>
                 {profile.status}
@@ -9462,6 +9518,21 @@ const CompanyProfile = ({ supplierId, apiBaseUrl, onStatusChange, focus, onFocus
                 value={formData.goods_services || ''}
                 onChange={(e) => setFormData({ ...formData, goods_services: e.target.value })}
               />
+            </div>
+
+            <div className="form-group full-width">
+              <label htmlFor="products_services">Products / Services (one per line)</label>
+              <textarea
+                id="products_services"
+                rows="6"
+                aria-describedby="products_services_hint"
+                value={formData.products_services || ''}
+                onChange={(e) => setFormData({ ...formData, products_services: e.target.value })}
+                placeholder={'Toner cartridges\nSSD\nKeyboards\nIT repair'}
+              />
+              <p className="helper-text" id="products_services_hint">
+                List each product or service on its own line, e.g., Toner cartridges, SSD, keyboards, IT repair. The BAC matches these to requested items.
+              </p>
             </div>
 
             <div className="form-group full-width">

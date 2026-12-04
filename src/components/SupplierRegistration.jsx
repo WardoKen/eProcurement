@@ -1,5 +1,6 @@
 import React from 'react'
 import { apiFetch } from '../lib/apiClient'
+import { productLines } from '../lib/productLines'
 import { Check, CheckCircle } from 'lucide-react'
 import Modal from './ui/Modal'
 import { FieldError, RequiredLegend, RequiredMark } from './ui/FormParts'
@@ -522,8 +523,19 @@ export default function SupplierRegistration({ apiBase = DEFAULT_API_BASE }) {
             <h2>Products / Services</h2>
           </div>
           <label className="form-field">
-            {fieldLabel('productsServices', 'Products / Services')}
-            <textarea {...fieldA11y('productsServices')} rows="6" value={form.productsServices} onChange={(event) => updateField('productsServices', event.target.value)} placeholder="Supply and installation of air conditioning systems." required />
+            {fieldLabel('productsServices', 'Products / Services (one per line)')}
+            <textarea
+              {...fieldA11y('productsServices')}
+              aria-describedby={fieldErrors.productsServices ? 'reg-productsServices-hint reg-productsServices-error' : 'reg-productsServices-hint'}
+              rows="6"
+              value={form.productsServices}
+              onChange={(event) => updateField('productsServices', event.target.value)}
+              placeholder={'Toner cartridges\nSSD\nKeyboards\nIT repair'}
+              required
+            />
+            <span className="helper-text" id="reg-productsServices-hint">
+              List each product or service on its own line, e.g., Toner cartridges, SSD, keyboards, IT repair. The BAC matches these to requested items.
+            </span>
             {fieldError('productsServices')}
           </label>
           <div className="form-field">
@@ -699,7 +711,7 @@ export default function SupplierRegistration({ apiBase = DEFAULT_API_BASE }) {
           </div>
           <div className="review-block">
             <h3>Products & Services</h3>
-            <p><strong>Products / Services:</strong> {form.productsServices || '—'}</p>
+            <p><strong>Products / Services:</strong> {productLines(form.productsServices).join(', ') || '—'}</p>
             <p><strong>Categories:</strong> {selectedCategories.map((category) => category.name).join(', ') || '—'}</p>
           </div>
           <div className="review-block review-block-wide">

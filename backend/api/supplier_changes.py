@@ -23,6 +23,7 @@ SUPPLIER_FIELD_LABELS = {
     'contact_person': 'Contact Person',
     'nature_of_business': 'Nature of Business',
     'goods_services': 'Goods/Services',
+    'products_services': 'Products/Services',
     'categories': 'Categories',
     'status': 'Status',
 }

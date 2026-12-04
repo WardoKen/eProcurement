@@ -110,6 +110,11 @@ UPLOADS_S3_BUCKET = '' if _RUNNING_TESTS else os.getenv('AWS_STORAGE_BUCKET_NAME
 UPLOADS_S3_REGION = os.getenv('AWS_S3_REGION') or os.getenv('AWS_REGION') or ''
 UPLOADS_S3_PREFIX = os.getenv('AWS_S3_PREFIX', 'uploads/')
 
+# Tests never call the real Gemini API, even when .env holds a key: the AI
+# modules read GEMINI_API_KEY at call time, and tests that need it patch it.
+if _RUNNING_TESTS:
+    os.environ['GEMINI_API_KEY'] = ''
+
 STATIC_URL = '/static/'
 STATIC_ROOT = BASE_DIR / 'staticfiles'
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'

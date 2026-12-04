@@ -7,8 +7,9 @@ explains the order so the BAC can see why a supplier ranked where it did. The
 BAC still decides who receives an RFQ.
 
 Only data the system already collects is used - RFQ issue/response records,
-submitted quotations, registered categories and the supplier's own
-goods/services description. There is no vendor rating here.
+submitted quotations, registered categories and how well the supplier's own
+products/services fit the requested items (api/ai_item_matcher.py: Gemini,
+or keyword overlap when it is unavailable). There is no vendor rating here.
 
 Document currency is not scored: ``SupplierDocument`` records when a file was
 uploaded but not when BAC verified it, and every eligible supplier already has
@@ -25,10 +26,10 @@ from django.utils import timezone
 from .models import RFQ, Quotation, SupplierCategory
 
 # --- Weights (points out of 100) -------------------------------------------
-RESPONSIVENESS_WEIGHT = 40
-QUOTATION_HISTORY_WEIGHT = 20
-CATEGORY_FOCUS_WEIGHT = 25
-ITEM_RELEVANCE_WEIGHT = 15
+ITEM_FIT_WEIGHT = 40
+QUOTATION_HISTORY_WEIGHT = 25
+RESPONSIVENESS_WEIGHT = 20
+CATEGORY_FOCUS_WEIGHT = 15
 
 # --- Tuning ----------------------------------------------------------------
 # Share of the responsiveness points given to a supplier with no RFQ history,
@@ -68,10 +69,10 @@ def _keywords(text):
 def build_scoring_context(supplier_ids, items_by_category, exclude_pr_id=None, now=None):
     """Load every count the scorer needs in a fixed number of queries.
 
-    ``items_by_category`` maps a category name to the item descriptions of
-    that procurement group. RFQs and quotations on ``exclude_pr_id`` (the PR
-    being matched) are left out so the ranking does not shift while the BAC
-    is issuing RFQs for it.
+    ``items_by_category`` (category name -> item descriptions) is accepted for
+    compatibility; item fit now comes from the item matcher. RFQs and
+    quotations on ``exclude_pr_id`` (the PR being matched) are left out so the
+    ranking does not shift while the BAC is issuing RFQs for it.
     """
     supplier_ids = list(supplier_ids)
     now = now or timezone.now()
@@ -100,15 +101,10 @@ def build_scoring_context(supplier_ids, items_by_category, exclude_pr_id=None, n
         SupplierCategory.objects.filter(supplier_id__in=supplier_ids)
         .values('supplier_id').annotate(n=Count('id')).values_list('supplier_id', 'n')
     )
-    item_keywords = {
-        name: [_keywords(desc) for desc in descriptions]
-        for name, descriptions in items_by_category.items()
-    }
     return {
         'rfq_stats': rfq_stats,
         'quotation_counts': quotation_counts,
         'category_counts': category_counts,
-        'item_keywords': item_keywords,
     }
 
 
@@ -163,36 +159,50 @@ def _category_focus(supplier_id, category_name, context):
     return _factor('Category focus', CATEGORY_FOCUS_WEIGHT * share, CATEGORY_FOCUS_WEIGHT, explanation)
 
 
-def _item_relevance(supplier, category_name, context):
-    items = [kw for kw in context['item_keywords'].get(category_name, []) if kw]
-    offered = _keywords(' '.join(filter(None, (
-        supplier.goods_services, supplier.products_services, supplier.nature_of_business,
-    ))))
-    if not offered:
-        return _factor('Item relevance', 0, ITEM_RELEVANCE_WEIGHT,
-                       'No goods/services description on file to compare with the items.')
-    if not items:
-        return _factor('Item relevance', 0, ITEM_RELEVANCE_WEIGHT,
-                       'Item descriptions have no keywords to compare.')
-    hits = sum(1 for kw in items if kw & offered)
-    return _factor(
-        'Item relevance', ITEM_RELEVANCE_WEIGHT * hits / len(items), ITEM_RELEVANCE_WEIGHT,
-        f'Goods/services description mentions {hits} of {len(items)} requested item{"s" if len(items) != 1 else ""}.',
-    )
+def _plural(count, word):
+    return f'{count} {word}{"s" if count != 1 else ""}'
 
 
-def score_supplier(supplier, category_name, context):
+def item_fit_explanation(fit, source=None):
+    """E.g. "Can likely supply 4 of 5 items (3 direct, 1 same product family)."."""
+    total, direct, family = fit['items_total'], fit['items_direct'], fit['items_family']
+    covered = direct + family
+    if not total:
+        text = 'No items to compare.'
+    elif not covered:
+        text = f'No evidence it can supply the {_plural(total, "requested item")}.'
+    else:
+        parts = [f'{direct} direct'] if direct else []
+        if family:
+            parts.append(f'{family} same product family')
+        text = f'Can likely supply {covered} of {_plural(total, "item")} ({", ".join(parts)}).'
+    if source == 'keyword':
+        text += ' Based on keyword matching (AI matching unavailable).'
+    return text
+
+
+def _item_fit(fit, source):
+    """``fit`` from ai_item_matcher.coverage: direct = 1, family = 0.5, averaged."""
+    if fit is None:
+        return _factor('Item fit', 0, ITEM_FIT_WEIGHT, 'Item matches are not available.')
+    return _factor('Item fit', ITEM_FIT_WEIGHT * fit['item_fit'], ITEM_FIT_WEIGHT, item_fit_explanation(fit, source))
+
+
+def score_supplier(supplier, category_name, context, item_fit=None, match_source=None):
     """Score one eligible supplier for one category group.
+
+    ``item_fit`` is the supplier's coverage for the group's items
+    (ai_item_matcher.coverage) and ``match_source`` "ai" or "keyword".
 
     Returns ``{'match_score': float, 'score_breakdown': [...]}`` where each
     breakdown entry is ``{factor, points, max_points, explanation}`` and
     ``match_score`` is the sum of the rounded points (0-100).
     """
     breakdown = [
-        _responsiveness(supplier.id, context),
+        _item_fit(item_fit, match_source),
         _quotation_history(supplier.id, context),
+        _responsiveness(supplier.id, context),
         _category_focus(supplier.id, category_name, context),
-        _item_relevance(supplier, category_name, context),
     ]
     return {
         'match_score': round(sum(f['points'] for f in breakdown), 1),

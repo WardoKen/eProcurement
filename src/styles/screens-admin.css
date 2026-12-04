@@ -718,6 +718,14 @@
 .match-tag-category { color: var(--jade); }
 .match-tag-manual { color: var(--marigold-ink); }
 .supplier-match-rank { color: var(--ink-2); font-variant-numeric: tabular-nums; font-weight: 650; }
+/* Per-item fit of a supplier's products: item, level pill, evidence and reason */
+.supplier-item-matches { grid-column: 1 / -1; color: var(--ink-2); font-size: 13px; }
+.supplier-item-matches summary { width: fit-content; color: var(--ink); font-weight: 600; cursor: pointer; }
+.supplier-item-matches ul { display: grid; gap: var(--s-2); margin: var(--s-2) 0; padding: 0; list-style: none; }
+.supplier-item-matches li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px var(--s-3); align-items: start; }
+.supplier-item-match-name { color: var(--ink); overflow-wrap: anywhere; }
+.supplier-item-match-why { grid-column: 1 / -1; font-size: 12.5px; line-height: 1.4; }
+.match-keyword-note { margin-bottom: var(--s-3); }
 .supplier-score-breakdown { grid-column: 1 / -1; color: var(--ink-2); font-size: 13px; }
 .supplier-score-breakdown summary { width: fit-content; color: var(--ink); font-weight: 600; cursor: pointer; }
 .supplier-score-breakdown ul { display: grid; gap: 4px; margin: var(--s-2) 0; padding: 0; list-style: none; }

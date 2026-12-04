@@ -49,6 +49,15 @@ def sanitize_text(value: object) -> str:
     return re.sub(r'\s+', ' ', str(value)).strip()
 
 
+def clean_product_lines(value: object) -> str:
+    """Products/services as one entry per line: each line trimmed with single
+    spaces, blank lines dropped. Older single-line text stays as it was."""
+    if value is None:
+        return ''
+    lines = (re.sub(r'\s+', ' ', line).strip() for line in str(value).splitlines())
+    return '\n'.join(line for line in lines if line)
+
+
 def get_required_business_document_key(business_type: str) -> Optional[str]:
     return BUSINESS_DOCUMENT_KEYS.get(sanitize_text(business_type), None)
 
@@ -83,7 +92,7 @@ def validate_supplier_payload(payload: Dict[str, object], files: Dict[str, objec
     contact_person = sanitize_text(payload.get('contactPerson'))
     contact_number = sanitize_text(payload.get('contactNumber'))
     email = sanitize_text(payload.get('email'))
-    products_services = sanitize_text(payload.get('productsServices'))
+    products_services = clean_product_lines(payload.get('productsServices'))
     category_values = [sanitize_text(item) for item in (payload.get('categories') or []) if sanitize_text(item)]
 
     if not company_name:

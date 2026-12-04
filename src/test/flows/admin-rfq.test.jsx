@@ -150,6 +150,78 @@ describe('supplier matching and RFQ distribution', () => {
   })
 })
 
+describe('item-level supplier matching', () => {
+  const itemMatch = (group, source) => ({
+    ...supplierMatch,
+    item_count: 2,
+    groups: [{
+      ...supplierMatch.groups[0],
+      item_count: 2,
+      item_match_source: source,
+      items: [
+        { id: 100, item_description: 'Laptop, 16GB RAM', quantity: 2, unit: 'pc', category: 'IT Equipment' },
+        { id: 101, item_description: 'Wireless mouse', quantity: 2, unit: 'pc', category: 'IT Equipment' },
+      ],
+      suppliers: group,
+    }],
+  })
+  const acme = {
+    id: 7, company_name: 'Acme Supplies, Inc.', status: 'Approved', match_score: 72,
+    items_covered: 1, items_direct: 1, items_total: 2, coverage_percentage: 50, match_source: 'ai',
+    item_matches: [
+      { item_id: 100, item_description: 'Laptop, 16GB RAM', level: 'direct', evidence: 'Laptops', reason: 'Lists laptops.' },
+      { item_id: 101, item_description: 'Wireless mouse', level: 'none', evidence: '', reason: 'No mouse or peripherals listed.' },
+    ],
+  }
+  const beta = {
+    id: 8, company_name: 'Beta Office', status: 'Approved', match_score: 40,
+    items_covered: 0, items_direct: 0, items_total: 2, coverage_percentage: 0, match_source: 'ai',
+    item_matches: [
+      { item_id: 100, item_description: 'Laptop, 16GB RAM', level: 'none', evidence: '', reason: 'Sells photocopiers.' },
+      { item_id: 101, item_description: 'Wireless mouse', level: 'family', evidence: 'Computer accessories', reason: 'Same product family.' },
+    ],
+  }
+
+  it('shows real coverage and the item matches per supplier, selecting no one', async () => {
+    signIn(adminUser)
+    const api = installApi({ ...routes, 'GET /api/pr/43/supplier-match/': { json: itemMatch([acme, beta], 'ai') } })
+    const { user } = renderAt('/admin')
+    await openMatching(user)
+
+    const cards = screen.getAllByRole('article')
+    expect(cards[0]).toHaveTextContent('Coverage: 1 of 2 items')
+    expect(cards[1]).toHaveTextContent('Coverage: 0 of 2 items')
+    expect(screen.queryByText(/AI matching unavailable/)).not.toBeInTheDocument()
+
+    await user.click(within(cards[0]).getByText('Item matches'))
+    const acmeList = within(cards[0]).getByRole('list')
+    const rows = within(acmeList).getAllByRole('listitem')
+    expect(rows[0]).toHaveTextContent('Laptop, 16GB RAM')
+    expect(rows[0]).toHaveTextContent('Direct')
+    expect(rows[0]).toHaveTextContent('Laptops - Lists laptops.')
+    expect(rows[1]).toHaveTextContent('No evidence')
+    expect(rows[1]).toHaveTextContent('No mouse or peripherals listed.')
+    await user.click(within(cards[1]).getByText('Item matches'))
+    expect(within(cards[1]).getAllByRole('listitem')[1]).toHaveTextContent('Same family')
+
+    // Nothing is selected or sent on the BAC's behalf.
+    expect(within(cards[0]).getByRole('button', { name: /request quotation/i })).toBeEnabled()
+    expect(api.mutations()).toHaveLength(0)
+  })
+
+  it('says when keyword matching was used instead of AI', async () => {
+    signIn(adminUser)
+    installApi({
+      ...routes,
+      'GET /api/pr/43/supplier-match/': { json: itemMatch([{ ...acme, match_source: 'keyword' }], 'keyword') },
+    })
+    const { user } = renderAt('/admin')
+    await openMatching(user)
+
+    expect(screen.getByRole('note')).toHaveTextContent('AI matching unavailable - showing keyword matches.')
+  })
+})
+
 describe('assign categories', () => {
   it('assigns a category per item with the labelled combobox and saves the assignments', async () => {
     signIn(adminUser)

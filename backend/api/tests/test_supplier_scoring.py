@@ -17,6 +17,10 @@ from api.models import (
 from api.tests.test_category_grouped_matching import _login_as, make_eligible_supplier
 
 
+def _factor(entry, name):
+    return next(f for f in entry['score_breakdown'] if f['factor'] == name)
+
+
 class SupplierScoringTests(TestCase):
     def setUp(self):
         admin_role = Role.objects.get_or_create(name='admin')[0]
@@ -65,7 +69,7 @@ class SupplierScoringTests(TestCase):
         entry = self._suppliers()[0]
         self.assertEqual(
             [f['factor'] for f in entry['score_breakdown']],
-            ['RFQ responsiveness', 'Quotation history', 'Category focus', 'Item relevance'],
+            ['Item fit', 'Quotation history', 'RFQ responsiveness', 'Category focus'],
         )
         for factor in entry['score_breakdown']:
             self.assertEqual(set(factor), {'factor', 'points', 'max_points', 'explanation'})
@@ -84,17 +88,17 @@ class SupplierScoringTests(TestCase):
             self._rfq(ignored, responded=False)
 
         by_name = {s['company_name']: s for s in self._suppliers()}
-        new_resp = by_name['Newcomer Aircon']['score_breakdown'][0]
+        new_resp = _factor(by_name['Newcomer Aircon'], 'RFQ responsiveness')
         self.assertEqual(new_resp['points'],
                          supplier_scoring.RESPONSIVENESS_WEIGHT * supplier_scoring.NEUTRAL_RESPONSIVENESS)
         self.assertGreater(new_resp['points'], 0)
-        self.assertEqual(by_name['Silent Aircon']['score_breakdown'][0]['points'], 0)
+        self.assertEqual(_factor(by_name['Silent Aircon'], 'RFQ responsiveness')['points'], 0)
         self.assertGreater(by_name['Newcomer Aircon']['match_score'], by_name['Silent Aircon']['match_score'])
 
     def test_recent_unanswered_rfq_is_not_penalised(self):
         supplier = make_eligible_supplier('Fresh Aircon', self.aircon)
         self._rfq(supplier, responded=False, sent_days_ago=1)
-        resp = self._suppliers()[0]['score_breakdown'][0]
+        resp = _factor(self._suppliers()[0], 'RFQ responsiveness')
         self.assertEqual(resp['points'],
                          supplier_scoring.RESPONSIVENESS_WEIGHT * supplier_scoring.NEUTRAL_RESPONSIVENESS)
 
@@ -111,7 +115,7 @@ class SupplierScoringTests(TestCase):
                 supplier=supplier, purchase_request=self._pr(f'2026-08-{n:03d}'),
                 quoted_amount=100, status=Quotation.STATUS_SUBMITTED,
             )
-        history = self._suppliers()[0]['score_breakdown'][1]
+        history = _factor(self._suppliers()[0], 'Quotation history')
         self.assertEqual(history['points'], supplier_scoring.QUOTATION_HISTORY_WEIGHT)
 
     def test_specialist_outranks_generalist(self):
@@ -121,15 +125,40 @@ class SupplierScoringTests(TestCase):
         self.assertEqual([s['company_name'] for s in self._suppliers()],
                          ['Zenith Cooling', 'Alpha General Trading'])
 
-    def test_item_relevance_uses_goods_services_text(self):
+    def test_item_fit_is_the_largest_weight(self):
+        weights = {
+            'Item fit': supplier_scoring.ITEM_FIT_WEIGHT,
+            'Quotation history': supplier_scoring.QUOTATION_HISTORY_WEIGHT,
+            'RFQ responsiveness': supplier_scoring.RESPONSIVENESS_WEIGHT,
+            'Category focus': supplier_scoring.CATEGORY_FOCUS_WEIGHT,
+        }
+        self.assertEqual(sum(weights.values()), 100)
+        self.assertEqual(sorted(weights, key=weights.get, reverse=True), list(weights))
+
+    def test_item_fit_uses_the_suppliers_products(self):
+        # No Gemini key in tests: the keyword fallback matches the products.
         match = make_eligible_supplier('Zenith Cooling', self.aircon)
-        match.goods_services = 'Air conditioners, installation and repair'
+        match.products_services = 'Air conditioners\nInstallation and repair'
         match.save()
         make_eligible_supplier('Alpha Aircon', self.aircon)
         suppliers = self._suppliers()
         self.assertEqual(suppliers[0]['company_name'], 'Zenith Cooling')
-        self.assertEqual(suppliers[0]['score_breakdown'][3]['points'], supplier_scoring.ITEM_RELEVANCE_WEIGHT)
-        self.assertEqual(suppliers[1]['score_breakdown'][3]['points'], 0)
+        fit = _factor(suppliers[0], 'Item fit')
+        self.assertEqual(fit['points'], supplier_scoring.ITEM_FIT_WEIGHT)
+        self.assertEqual(
+            fit['explanation'],
+            'Can likely supply 1 of 1 item (1 direct). Based on keyword matching (AI matching unavailable).',
+        )
+        self.assertEqual(_factor(suppliers[1], 'Item fit')['points'], 0)
+
+    def test_item_fit_explanation(self):
+        explain = supplier_scoring.item_fit_explanation
+        fit = {'items_total': 5, 'items_direct': 3, 'items_family': 1}
+        self.assertEqual(explain(fit), 'Can likely supply 4 of 5 items (3 direct, 1 same product family).')
+        self.assertEqual(explain({'items_total': 2, 'items_direct': 0, 'items_family': 2}),
+                         'Can likely supply 2 of 2 items (2 same product family).')
+        self.assertEqual(explain({'items_total': 3, 'items_direct': 0, 'items_family': 0}),
+                         'No evidence it can supply the 3 requested items.')
 
     def test_equal_scores_tiebreak_by_name(self):
         for name in ('Charlie Cooling', 'alpha Aircon', 'Bravo Air'):

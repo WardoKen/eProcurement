@@ -35,6 +35,22 @@ class SupplierProfileLockTests(TestCase):
         self.supplier.status = status
         self.supplier.save(update_fields=['status'])
 
+    def test_products_are_saved_one_per_line(self):
+        self._set_status('Pending Review')
+        response = self._patch(products_services='  Toner cartridges \r\n\r\nSSD,   NVMe\nKeyboards  ')
+        self.assertEqual(response.status_code, 200)
+        self.supplier.refresh_from_db()
+        self.assertEqual(self.supplier.products_services.splitlines(), ['Toner cartridges', 'SSD, NVMe', 'Keyboards'])
+
+    def test_resending_products_with_other_spacing_is_not_a_change(self):
+        self.supplier.products_services = 'Bond paper  \nFolders'
+        self.supplier.save(update_fields=['products_services'])
+        response = self._patch(products_services='Bond paper\n\nFolders ')
+        self.assertEqual(response.status_code, 200)
+        self.supplier.refresh_from_db()
+        self.assertEqual(self.supplier.status, 'Approved')
+        self.assertFalse(SupplierChangeLog.objects.filter(supplier=self.supplier).exists())
+
     def test_approved_supplier_cannot_change_locked_fields(self):
         for field, value in (('company_name', 'Other Name Inc.'), ('tin', '999-999-999-000'), ('business_type', 'Corporation')):
             with self.subTest(field=field):

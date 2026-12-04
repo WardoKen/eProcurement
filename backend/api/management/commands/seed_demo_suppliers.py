@@ -28,6 +28,14 @@ there. Every run resets the demo suppliers to these states (dates are counted
 from today, statuses back to Approved). Deactivated or deleted demo suppliers
 are left as they are.
 
+Each demo supplier also gets 5-10 products/services for its category, one
+per line (api/management/demo_products.py; "Trading A" and "Trading B" get
+different lists), so item-level supplier matching has something to compare.
+One extra category registration is added (an office equipment dealer also
+under Audio and Visual Equipment) to show a supplier registered in a category
+whose products match none of its items. Both are set to the same values on
+every run.
+
 It sets no passwords and creates no accounts, so unlike seed_test_accounts it
 runs with DEBUG off too.
 """
@@ -38,7 +46,8 @@ from django.db import transaction
 from django.utils import timezone
 
 from api import supplier_changes
-from api.models import Supplier, SupplierChangeLog, SupplierDocument
+from api.management.demo_products import EXTRA_REGISTRATIONS, products_for
+from api.models import Category, Supplier, SupplierCategory, SupplierChangeLog, SupplierDocument
 
 DEMO_EMAIL_DOMAIN = '@demo-vendors.test'
 DEMO_NAME_SUFFIX = '(Demo)'
@@ -135,7 +144,43 @@ class Command(BaseCommand):
         with transaction.atomic():
             self._reset(suppliers)
             self._apply_states(picks)
+            added = self._extra_registrations(suppliers)
+            updated = self._products(suppliers)
+        for company_name, category in added:
+            self.stdout.write(f'  registered {company_name} under {category}')
+        self.stdout.write(f'Products/services set for {updated} demo supplier(s).')
         self.stdout.write(self.style.SUCCESS('Demo suppliers ready. Safe to run again.'))
+
+    def _extra_registrations(self, suppliers):
+        """EXTRA_REGISTRATIONS, added once (only for demo suppliers and categories that exist)."""
+        by_name = {s.company_name: s for s in suppliers}
+        added = []
+        for company_name, category_name in EXTRA_REGISTRATIONS:
+            supplier = by_name.get(company_name)
+            category = Category.objects.filter(name=category_name).first()
+            if supplier is None or category is None:
+                continue
+            _, created = SupplierCategory.objects.get_or_create(supplier=supplier, category=category)
+            if created:
+                added.append((company_name, category_name))
+        return added
+
+    def _products(self, suppliers):
+        """Products/services for every demo supplier, from its first registered category."""
+        categories = {}
+        for supplier_id, name in (
+            SupplierCategory.objects.filter(supplier_id__in=[s.id for s in suppliers])
+            .order_by('id').values_list('supplier_id', 'category__name')
+        ):
+            categories.setdefault(supplier_id, []).append(name)
+        changed = []
+        for supplier in suppliers:
+            products = products_for(supplier.company_name, categories.get(supplier.id, []))
+            if products and supplier.products_services != products:
+                supplier.products_services = products
+                changed.append(supplier)
+        Supplier.objects.bulk_update(changed, ['products_services'], batch_size=300)
+        return len(changed)
 
     def _reset(self, suppliers):
         """Every demo supplier: Approved, every current document Verified."""

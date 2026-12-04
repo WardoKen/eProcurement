@@ -943,3 +943,25 @@ class AuditChainHead(models.Model):
     key = models.CharField(max_length=20, primary_key=True, default='global')
     last_hash = models.CharField(max_length=64, blank=True)
     last_id = models.BigIntegerField(null=True, blank=True)
+
+
+class ItemMatchCache(models.Model):
+    """AI item-level supplier matches for one category group of one PR.
+
+    ``input_hash`` covers the group's items, the suppliers' data sent to the
+    model, the model name and the prompt version, so any change to them is a
+    new entry and reopening an unchanged matching page needs no API call.
+    Only AI results are stored; keyword fallbacks are recomputed each time.
+    """
+
+    purchase_request = models.ForeignKey(PurchaseRequest, on_delete=models.CASCADE, related_name='item_match_cache')
+    category = models.CharField(max_length=255)
+    input_hash = models.CharField(max_length=64)
+    result = models.JSONField(default=dict)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        unique_together = ('purchase_request', 'category', 'input_hash')
+
+    def __str__(self):
+        return f"PR {self.purchase_request_id} / {self.category}"

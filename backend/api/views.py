@@ -55,7 +55,7 @@ from .models import Role, Supplier, User, SupplierDocument, Category, SupplierCa
 from .models import PurchaseRequest, PurchaseRequestItem, PRNumberSequence, PRNumberFormat, PRNotificationSettings, Quotation, Notification, RFQ, RFQItem
 from .models import AuditLog, PRAuditLog, PRPostingLog, SupplierChangeLog
 from .auth import require_auth
-from . import ai_categorizer, audit, bac_emails, document_fields, eligibility, file_store, pr_changes, pr_posting, related_categories, signature_review, pr_progress, supplier_attention, supplier_changes, supplier_documents, supplier_emails, supplier_onboarding, supplier_scoring
+from . import ai_categorizer, ai_item_matcher, audit, bac_emails, document_fields, eligibility, file_store, pr_changes, pr_posting, related_categories, signature_review, pr_progress, supplier_attention, supplier_changes, supplier_documents, supplier_emails, supplier_onboarding, supplier_scoring
 from .mail import send_with_retry
 from .rfq import procurement_checks
 from .file_validation import UploadKind, FileValidationError, validate_upload
@@ -64,6 +64,7 @@ from .supplier_registration import (
     REQUIRED_UPLOAD_KEYS,
     OPTIONAL_UPLOAD_KEYS,
     MAX_UPLOAD_SIZE,
+    clean_product_lines,
     get_required_business_document_key,
     sanitize_text,
     validate_supplier_payload,
@@ -3531,7 +3532,7 @@ def supplier_register(request):
                 email=normalized_email,
                 nature_of_business=sanitize_text(payload.get('natureOfBusiness', '')),
                 goods_services=','.join(selected_category_names),
-                products_services=sanitize_text(payload.get('productsServices', '')),
+                products_services=clean_product_lines(payload.get('productsServices', '')),
                 years_in_business=int(payload.get('yearsInBusiness', '0').strip()) if str(payload.get('yearsInBusiness', '')).strip().isdigit() else None,
                 status='Pending Review',
             )
@@ -4636,13 +4637,22 @@ def supplier_profile(request, supplier_id):
             # Only allow updating specific fields
             allowed_fields = [
                 'company_name', 'business_address', 'tin', 'contact_person',
-                'contact_phone', 'email', 'nature_of_business', 'goods_services', 'business_type'
+                'contact_phone', 'email', 'nature_of_business', 'goods_services', 'products_services',
+                'business_type',
             ]
             if supplier.status == 'Approved':
                 # Locked after approval; checked above to be unchanged (TIN
                 # punctuation aside), so a resent copy is ignored rather than
                 # saved or counted as a change.
                 allowed_fields = [field for field in allowed_fields if field not in SUPPLIER_FIELDS_LOCKED_WHEN_APPROVED]
+
+            if 'products_services' in data:
+                # One product or service per line (as in registration). The
+                # form resends the whole profile: a list that differs only in
+                # spacing is not a change.
+                data['products_services'] = clean_product_lines(data['products_services'])
+                if data['products_services'] == clean_product_lines(supplier.products_services):
+                    del data['products_services']
 
             # Snapshot for the change log before anything is applied.
             before_fields = {field: getattr(supplier, field) for field in allowed_fields if field in data}
@@ -5115,26 +5125,50 @@ def pr_supplier_match(request, pr_id):
         exclude_pr_id=pr.id,
     )
 
-    groups = []
+    # Which registered suppliers of each group are eligible or excluded.
+    eligible_by_group, excluded_by_group = {}, {}
     for name in category_names:
         cat_supplier_ids = set(
             SupplierCategory.objects.filter(category__name=name)
             .values_list('supplier_id', flat=True)
         )
-        matched = []
-        excluded = []
+        eligible_by_group[name], excluded_by_group[name] = [], []
         for supplier_id in cat_supplier_ids:
             supplier = suppliers_by_id.get(supplier_id)
             compliance = compliance_by_id.get(supplier_id)
             if not supplier or not compliance:
                 continue
-            if not compliance['eligible']:
-                excluded.append({
+            if compliance['eligible']:
+                eligible_by_group[name].append(supplier)
+            else:
+                excluded_by_group[name].append({
                     'id': supplier.id,
                     'company_name': supplier.company_name,
                     'reasons': compliance['excluded_reasons'],
                 })
-                continue
+
+    # Item-level matches (api/ai_item_matcher.py): Gemini, or keyword overlap
+    # when it is unavailable. Only eligible suppliers' data is ever used.
+    profiles = ai_item_matcher.supplier_profiles(
+        {s.id: s for group in eligible_by_group.values() for s in group}.values(), exclude_pr_id=pr.id,
+    )
+    item_matching = ai_item_matcher.match_groups(
+        {
+            name: (grouped[name], [profiles[s.id] for s in eligible_by_group[name]])
+            for name in category_names
+        },
+        pr_id=pr.id,
+    )
+
+    groups = []
+    for name in category_names:
+        group_items = grouped[name]
+        item_ids = [item.id for item in group_items]
+        group_match = item_matching[name]
+        matched = []
+        for supplier in eligible_by_group[name]:
+            supplier_matches = group_match['matches'].get(supplier.id, {})
+            fit = ai_item_matcher.coverage(supplier_matches, item_ids)
             matched.append({
                 'id': supplier.id,
                 'company_name': supplier.company_name,
@@ -5144,24 +5178,37 @@ def pr_supplier_match(request, pr_id):
                 'contact_phone': supplier.contact_phone,
                 'business_address': supplier.business_address,
                 'goods_services': supplier.goods_services,
+                'products_services': supplier.products_services,
                 'nature_of_business': supplier.nature_of_business,
                 'business_type': supplier.business_type,
                 'status': supplier.status,
-                **supplier_scoring.score_supplier(supplier, name, scoring_context),
+                **supplier_scoring.score_supplier(
+                    supplier, name, scoring_context, item_fit=fit, match_source=group_match['source'],
+                ),
+                'item_matches': [
+                    {'item_id': item.id, 'item_description': item.item_description or '',
+                     **supplier_matches.get(item.id, {'level': 'none', 'evidence': '', 'reason': ''})}
+                    for item in group_items
+                ],
+                'items_covered': fit['items_covered'],
+                'items_direct': fit['items_direct'],
+                'items_total': fit['items_total'],
+                'coverage_percentage': fit['coverage_percentage'],
+                'match_source': group_match['source'],
                 'category_match': True,
                 'compliance_status': 'Eligible',
-                **compliance,
+                **compliance_by_id[supplier.id],
             })
         matched.sort(key=supplier_scoring.rank_key)
-        group_items = grouped[name]
         groups.append({
             'category': name,
             'category_id': category_ids.get(name),
             'item_count': len(group_items),
             'items': [_item_brief(i) for i in group_items],
             'suppliers': matched,
+            'item_match_source': group_match['source'],
             # Approved suppliers of the category left out, with the reason.
-            'excluded_suppliers': sorted(excluded, key=lambda row: row['company_name'].lower()),
+            'excluded_suppliers': sorted(excluded_by_group[name], key=lambda row: row['company_name'].lower()),
             'eligibility_rule': 'Approved supplier with every required document verified and not expired',
         })
 
