@@ -807,6 +807,22 @@
 .rfq-info-basis:disabled .rfq-basis-option { cursor: not-allowed; }
 .rfq-info-basis:disabled .rfq-basis-option:not(.is-selected) { opacity: 0.6; }
 
+/* Add Unregistered Vendor dialog: the RFQ Information fields in a modal. */
+.manual-rfq-modal .modal-body { display: flex; flex-direction: column; gap: var(--s-4); padding-top: var(--s-4); }
+.manual-rfq-modal .modal-body > * { margin: 0; }
+.manual-rfq-modal .helper-text { margin: 0; }
+.manual-rfq-scope {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--s-3) var(--s-4);
+  border-left: 3px solid var(--jade);
+  background: var(--sunk);
+}
+.manual-rfq-scope-label { color: var(--ink-2); font-size: 12.5px; font-weight: 650; }
+.manual-rfq-scope strong { color: var(--ink); font-size: 16px; font-weight: 700; }
+.manual-rfq-scope > span:last-child { color: var(--ink-2); font-size: 13px; line-height: 1.45; }
+
 .rfq-info-optional { margin-left: 4px; color: var(--ink-3); font-size: 12.5px; font-weight: 500; }
 
 @media (max-width: 720px) {
@@ -1010,7 +1026,9 @@ select.dropdown-control { cursor: pointer; }
 .onboard-category-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 2px var(--s-3); max-height: 220px; overflow-y: auto; padding: var(--s-2); border: 1px solid var(--rule); border-radius: var(--radius-control); background: var(--sunk); }
 .onboard-categories.is-invalid .onboard-category-list { border-color: var(--danger); }
 .onboard-category-option { display: flex; align-items: flex-start; gap: 6px; padding: 3px 0; font-size: 13px; font-weight: 500; cursor: pointer; }
-.onboard-category-option input { flex: none; margin-top: 0.2em; }
+/* Undo the text-input sizing .form-field gives every input (width 100%,
+   padding, border): it stretched each checkbox across its column. */
+.onboard-category-option input { flex: none; width: auto; min-height: 0; margin: 0.2em 0 0; padding: 0; }
 
 .onboard-steps { display: grid; gap: var(--s-3); margin: 0; padding-left: var(--s-5); }
 .onboard-steps li > div, .onboard-file-field { margin-top: var(--s-2); }
@@ -1226,11 +1244,11 @@ select.dropdown-control { cursor: pointer; }
 .more-filters-fields .data-toolbar-field select { width: 100%; }
 .more-filters-actions { display: flex; justify-content: flex-end; gap: var(--s-2); margin-top: var(--s-3); padding-top: var(--s-3); border-top: 1px solid var(--rule); }
 
-/* The columns: Supplier, Status, Needs attention, Source, Actions. */
+/* The columns: Vendor, Status, Needs attention, Actions. */
 .supplier-row,
 .supplier-list-head {
   display: grid;
-  grid-template-columns: minmax(0, 2fr) 128px minmax(0, 2fr) 116px auto;
+  grid-template-columns: minmax(0, 2fr) 128px minmax(0, 2fr) auto;
   align-items: center;
   gap: var(--s-2) var(--s-4);
 }
@@ -1249,7 +1267,7 @@ select.dropdown-control { cursor: pointer; }
 .supplier-row-note { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 4px; color: var(--ink-2); font-size: 12.5px; }
 .supplier-row-note .account-state-reason { color: var(--ink-2); }
 .supplier-row-actions { display: flex; align-items: center; justify-content: flex-end; gap: var(--s-2); }
-.supplier-source-tag { padding: 1px 8px; border-radius: var(--radius-pill); background: var(--sunk); color: var(--ink-2); font-size: 12px; font-weight: 550; white-space: nowrap; }
+.supplier-source-tag { margin-left: 8px; padding: 1px 8px; border-radius: var(--radius-pill); background: var(--sunk); color: var(--ink-2); font-size: 12px; font-weight: 550; white-space: nowrap; }
 .supplier-list-empty { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-2); cursor: default; }
 .supplier-list-empty p { margin: 0; color: var(--ink-2); }
 .supplier-list-empty strong { color: var(--ink); }
@@ -1312,18 +1330,17 @@ select.dropdown-control { cursor: pointer; }
 @media (max-width: 900px) {
   .supplier-list-head { display: none; }
   .supplier-row {
-    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr) auto;
     grid-template-areas:
-      "main main actions"
-      "status source source"
-      "attention attention attention";
+      "main actions"
+      "status status"
+      "attention attention";
     align-items: start;
     gap: 6px var(--s-3);
   }
   .supplier-row-main { grid-area: main; }
   .supplier-row-actions { grid-area: actions; }
   .supplier-row-status { grid-area: status; }
-  .supplier-row-source { grid-area: source; }
   .supplier-row-attention { grid-area: attention; }
   .supplier-row-main .supplier-name, .supplier-row-main .supplier-subtext { white-space: normal; }
   .supplier-quick-tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; }

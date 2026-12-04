@@ -134,9 +134,18 @@ describe('vendor matching and RFQ distribution', () => {
 
     await user.click(screen.getByRole('button', { name: /add unregistered vendor/i }))
     const dialog = await screen.findByRole('dialog', { name: /add unregistered vendor/i })
+    expect(within(dialog).getByText('IT Equipment')).toBeInTheDocument()
+
+    // Empty fields are reported beside each field; nothing is sent.
+    await user.click(within(dialog).getByRole('button', { name: /create rfq/i }))
+    expect(within(dialog).getByLabelText(/company \/ vendor name/i)).toHaveAttribute('aria-invalid', 'true')
+    expect(within(dialog).getByText('Enter a mode of procurement.')).toBeInTheDocument()
+    expect(api.find('POST', '/api/pr/43/manual-rfq/')).toHaveLength(0)
+
     await user.type(within(dialog).getByLabelText(/company \/ vendor name/i), "Juan's Aircon Services")
     await user.type(within(dialog).getByLabelText(/mode of procurement/i), 'Shopping')
-    await user.selectOptions(within(dialog).getByLabelText(/quotation basis/i), 'LINE')
+    expect(within(dialog).queryByText('Enter a mode of procurement.')).not.toBeInTheDocument()
+    await user.click(within(dialog).getByRole('radio', { name: /per line item/i }))
     await user.click(within(dialog).getByRole('button', { name: /create rfq/i }))
     await acceptConfirmation(user)
 

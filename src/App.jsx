@@ -1655,6 +1655,30 @@ const bustCache = (url) => {
   return `${url}${separator}v=${Date.now()}`
 }
 
+const QUOTATION_BASIS_OPTIONS = [
+  { value: 'LOT', title: 'Lot', text: 'Vendors must quote every item, or they are disqualified. The award covers the whole lot.' },
+  { value: 'LINE', title: 'Per line item', text: 'Vendors may quote one or more items. Each item is awarded on its own.' },
+]
+
+// Lot or per-line-item quoting, as two cards. Shared by RFQ Information and
+// the Add Unregistered Vendor dialog.
+const QuotationBasisChoice = ({ name, value, onChange, disabled = false }) => (
+  <fieldset className="rfq-info-basis" disabled={disabled}>
+    <legend>Quotation Basis</legend>
+    <div className="rfq-basis-options">
+      {QUOTATION_BASIS_OPTIONS.map((option) => (
+        <label key={option.value} className={`rfq-basis-option${value === option.value ? ' is-selected' : ''}`}>
+          <input type="radio" name={name} value={option.value} checked={value === option.value} onChange={() => onChange(option.value)} />
+          <span>
+            <strong>{option.title}</strong>
+            <span>{option.text}</span>
+          </span>
+        </label>
+      ))}
+    </div>
+  </fieldset>
+)
+
 // ─── SupplierMatchingView ─────────────────────────────────────────────────────
 
 const RFQPreparation = ({ prId, apiBase, supplier, prDetails, onBack }) => {
@@ -1924,29 +1948,7 @@ const RFQPreparation = ({ prId, apiBase, supplier, prDetails, onBack }) => {
             <span className="helper-text">The PR&apos;s grand total, printed on the RFQ.</span>
           </div>
 
-          <fieldset className="rfq-info-basis" disabled={isSent}>
-            <legend>Quotation Basis</legend>
-            <div className="rfq-basis-options">
-              {[
-                { value: 'LOT', title: 'Lot', text: 'Vendors must quote every item, or they are disqualified. The award covers the whole lot.' },
-                { value: 'LINE', title: 'Per line item', text: 'Vendors may quote one or more items. Each item is awarded on its own.' },
-              ].map((option) => (
-                <label key={option.value} className={`rfq-basis-option${quotationBasis === option.value ? ' is-selected' : ''}`}>
-                  <input
-                    type="radio"
-                    name="rfq-quotation-basis"
-                    value={option.value}
-                    checked={quotationBasis === option.value}
-                    onChange={() => setQuotationBasis(option.value)}
-                  />
-                  <span>
-                    <strong>{option.title}</strong>
-                    <span>{option.text}</span>
-                  </span>
-                </label>
-              ))}
-            </div>
-          </fieldset>
+          <QuotationBasisChoice name="rfq-quotation-basis" value={quotationBasis} onChange={setQuotationBasis} disabled={isSent} />
 
           <div className="form-field rfq-info-notes">
             <label htmlFor="rfq-notes">Additional RFQ Notes <span className="rfq-info-optional">Optional</span></label>
@@ -2358,6 +2360,7 @@ const SupplierMatchingView = ({ prId, apiBase, onBack, focusCategory = '' }) => 
   const [manualRfqBusy, setManualRfqBusy] = React.useState(false)
   const [manualSplittingPrompt, setManualSplittingPrompt] = React.useState(null)
   const [manualRfqError, setManualRfqError] = React.useState('')
+  const [manualRfqFieldErrors, setManualRfqFieldErrors] = React.useState({})
   const [manualRfqResult, setManualRfqResult] = React.useState(null)
   const [confirmDialog, confirm] = useConfirm()
   const toast = useToast()
@@ -2377,8 +2380,15 @@ const SupplierMatchingView = ({ prId, apiBase, onBack, focusCategory = '' }) => 
   // warning; the issue was already confirmed, so the confirm step is skipped.
   const createManualRfq = async ({ justification } = {}) => {
     const name = manualRfqName.trim()
-    if (!name) { setManualRfqError('Enter the vendor / company name.'); return }
-    if (!manualRfqMode.trim()) { setManualRfqError('Enter a mode of procurement.'); return }
+    const fieldErrors = {
+      ...(name ? {} : { name: 'Enter the vendor / company name.' }),
+      ...(manualRfqMode.trim() ? {} : { mode: 'Enter a mode of procurement.' }),
+    }
+    setManualRfqFieldErrors(fieldErrors)
+    if (Object.keys(fieldErrors).length) {
+      document.getElementById(fieldErrors.name ? 'manual-rfq-name' : 'manual-rfq-mode')?.focus()
+      return
+    }
     if (!justification) {
       const confirmed = await confirm({
         title: 'Issue manual RFQ?',
@@ -2544,7 +2554,7 @@ const SupplierMatchingView = ({ prId, apiBase, onBack, focusCategory = '' }) => 
                 onToggle={() => setExpanded((prev) => ({ ...prev, [group.category]: !prev[group.category] }))}
                 issuedFor={issuedFor}
                 onSelectSupplier={onSelectSupplier}
-                onManualRfq={(g) => { setManualRfqGroup(g); setManualRfqError(''); setManualRfqResult(null) }}
+                onManualRfq={(g) => { setManualRfqGroup(g); setManualRfqError(''); setManualRfqFieldErrors({}); setManualRfqResult(null) }}
               />
             ))}
           </div>
@@ -2552,41 +2562,70 @@ const SupplierMatchingView = ({ prId, apiBase, onBack, focusCategory = '' }) => 
       )}
 
       {manualRfqGroup && (
-        <Modal labelledBy="manual-rfq-title" onClose={() => setManualRfqGroup(null)} dismissible={!manualRfqBusy}>
-            <div className="modal-header">
-              <h3 id="manual-rfq-title">Add Unregistered Vendor — {manualRfqGroup.category}</h3>
-              <button type="button" className="modal-close" onClick={() => setManualRfqGroup(null)} aria-label="Close" disabled={manualRfqBusy}>×</button>
-            </div>
+        <Modal labelledBy="manual-rfq-title" className="modal-content modal-md manual-rfq-modal" onClose={() => setManualRfqGroup(null)} dismissible={!manualRfqBusy}>
+          <div className="modal-header">
+            <h3 id="manual-rfq-title">Add unregistered vendor</h3>
+            <button type="button" className="modal-close" onClick={() => setManualRfqGroup(null)} aria-label="Close add unregistered vendor" disabled={manualRfqBusy}>×</button>
+          </div>
+          <form onSubmit={(event) => { event.preventDefault(); createManualRfq() }} noValidate aria-busy={manualRfqBusy || undefined}>
             <div className="modal-body">
-              {manualRfqError && <div className="alert alert-error" style={{ marginBottom: 10 }}>{manualRfqError}</div>}
+              <div className="manual-rfq-scope">
+                <span className="manual-rfq-scope-label">Category group</span>
+                <strong>{manualRfqGroup.category}</strong>
+                <span>
+                  The RFQ covers only its {manualRfqGroup.item_count} item{manualRfqGroup.item_count !== 1 ? 's' : ''}.
+                  The vendor name is used for this Purchase Request only.
+                </span>
+              </div>
+              <RequiredLegend />
               <label className="form-field">
-                <span>Company / Vendor Name *</span>
-                <input type="text" value={manualRfqName} onChange={(e) => setManualRfqName(e.target.value)} placeholder="e.g. Juan's Aircon Services" autoFocus />
+                <span>Company / vendor name<RequiredMark /></span>
+                <input
+                  id="manual-rfq-name"
+                  type="text"
+                  value={manualRfqName}
+                  onChange={(e) => { setManualRfqName(e.target.value); if (manualRfqFieldErrors.name) setManualRfqFieldErrors((prev) => ({ ...prev, name: '' })) }}
+                  placeholder="e.g. Juan's Aircon Services"
+                  autoComplete="off"
+                  required
+                  autoFocus
+                  aria-invalid={manualRfqFieldErrors.name ? true : undefined}
+                  aria-describedby={manualRfqFieldErrors.name ? 'manual-rfq-name-error' : undefined}
+                />
+                <FieldError id="manual-rfq-name-error">{manualRfqFieldErrors.name}</FieldError>
               </label>
               <label className="form-field">
-                <span>Mode of Procurement *</span>
-                <input type="text" className="dropdown-control" list="manual-rfq-modes" value={manualRfqMode} onChange={(e) => setManualRfqMode(e.target.value)} placeholder="Select a suggestion or type a mode" />
+                <span>Mode of procurement<RequiredMark /></span>
+                <input
+                  id="manual-rfq-mode"
+                  type="text"
+                  className="dropdown-control"
+                  list="manual-rfq-modes"
+                  value={manualRfqMode}
+                  onChange={(e) => { setManualRfqMode(e.target.value); if (manualRfqFieldErrors.mode) setManualRfqFieldErrors((prev) => ({ ...prev, mode: '' })) }}
+                  placeholder="Select a suggestion or type a mode"
+                  maxLength={200}
+                  required
+                  aria-invalid={manualRfqFieldErrors.mode ? true : undefined}
+                  aria-describedby={manualRfqFieldErrors.mode ? 'manual-rfq-mode-error' : 'manual-rfq-mode-hint'}
+                />
                 <datalist id="manual-rfq-modes">
                   {manualRfqModes.map((mode) => <option key={mode} value={mode} />)}
                 </datalist>
+                {manualRfqFieldErrors.mode
+                  ? <FieldError id="manual-rfq-mode-error">{manualRfqFieldErrors.mode}</FieldError>
+                  : <p className="helper-text" id="manual-rfq-mode-hint">Printed on the RFQ exactly as entered.</p>}
               </label>
-              <label className="form-field">
-                <span>Quotation Basis *</span>
-                <select className="dropdown-control" value={manualRfqQuotationBasis} onChange={(e) => setManualRfqQuotationBasis(e.target.value)}>
-                  <option value="LOT">Lot</option>
-                  <option value="LINE">Line</option>
-                </select>
-              </label>
-              <p className="helper-text" style={{ margin: '4px 0 0' }}>
-                The RFQ will contain only the {manualRfqGroup.item_count} item{manualRfqGroup.item_count !== 1 ? 's' : ''} in <strong>{manualRfqGroup.category}</strong>.
-              </p>
+              <QuotationBasisChoice name="manual-rfq-quotation-basis" value={manualRfqQuotationBasis} onChange={setManualRfqQuotationBasis} disabled={manualRfqBusy} />
+              {manualRfqError && <div className="alert alert-error" role="alert">{manualRfqError}</div>}
             </div>
             <div className="modal-actions">
-              <button type="button" className="btn btn-secondary" onClick={() => setManualRfqGroup(null)} disabled={manualRfqBusy}>Cancel</button>
-              <button type="button" className="btn btn-primary" onClick={() => createManualRfq()} disabled={manualRfqBusy}>
-                {manualRfqBusy ? 'Creating…' : 'Create RFQ'}
+              <button type="button" className="btn btn-outline" onClick={() => setManualRfqGroup(null)} disabled={manualRfqBusy}>Cancel</button>
+              <button type="submit" className="btn btn-primary" disabled={manualRfqBusy}>
+                {manualRfqBusy ? 'Creating RFQ…' : 'Create RFQ'}
               </button>
             </div>
+          </form>
         </Modal>
       )}
       {confirmDialog}
@@ -5228,7 +5267,6 @@ const Admin = () => {
                   <span>Vendor</span>
                   <span>Status</span>
                   <span>Needs attention</span>
-                  <span>Source</span>
                   <span className="supplier-list-head-actions">Actions</span>
                 </div>
                 <div id="supplier-list-panel" className="supplier-verification-table" aria-labelledby="supplier-registrations-heading" role="list">
@@ -5288,7 +5326,11 @@ const Admin = () => {
                         <div className="supplier-row">
                           <div className="supplier-row-main">
                             <div className="supplier-name">{name}</div>
-                            <div className="supplier-subtext">{supplierSubtitle(item) || 'No business type'}</div>
+                            <div className="supplier-subtext">
+                              {supplierSubtitle(item) || 'No business type'}
+                              {/* Only vendors the BAC added are tagged; self-registered is the usual case. */}
+                              {SOURCE_TAGS[source] && <span className={`supplier-source-tag source-${source}`}>{SOURCE_TAGS[source]}</span>}
+                            </div>
                             {item.is_deleted && (
                               <div className="supplier-row-note">
                                 Deleted {item.deleted_at ? formatPostingDate(item.deleted_at) : ''}{item.deleted_by ? ` by ${item.deleted_by}` : ''}
@@ -5332,9 +5374,6 @@ const Admin = () => {
                           <div className="supplier-row-attention" onClick={(event) => event.stopPropagation()}>
                             <span className="sr-only">Needs attention: </span>
                             <AttentionCell items={attentionItems(item)} supplierName={name} />
-                          </div>
-                          <div className="supplier-row-source">
-                            {SOURCE_TAGS[source] && <span className={`supplier-source-tag source-${source}`}>{SOURCE_TAGS[source]}</span>}
                           </div>
                           <div className="supplier-row-actions" onClick={(event) => event.stopPropagation()}>
                             {!item.is_deleted && (

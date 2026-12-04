@@ -2224,8 +2224,8 @@ textarea[readonly] { background: var(--sunk); color: var(--ink-2); }
 .doc-upload-zone.is-compact { min-height: 52px; padding-block: 8px; }
 .section-card .doc-upload-limit { margin: 0; color: var(--text-secondary); font-size: 12.5px; }
 
-/* Create End User Account: replaces the old password fields. */
-.buyer-account-form .buyer-account-invite-note {
+/* An invitation note: Create End User Account, Add vendor, My profile. */
+.buyer-account-invite-note {
   grid-column: 1 / -1;
   display: flex;
   align-items: flex-start;
