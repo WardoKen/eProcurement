@@ -62,7 +62,7 @@ def send_changes_submitted(supplier, rows):
         [
             _greeting(supplier),
             '',
-            f'We received the following changes to the supplier profile of {supplier.company_name}:',
+            f'We received the following changes to the vendor profile of {supplier.company_name}:',
             *_change_lines(rows),
             '',
             'The BAC Secretariat will review them. Until it does, your account is Pending Review: you will not '
@@ -75,7 +75,7 @@ def send_changes_submitted(supplier, rows):
             FOOTER,
         ],
         [(supplier.email or '').strip()],
-        f'changes-submitted (supplier {supplier.id})',
+        f'changes-submitted (vendor {supplier.id})',
     )
 
 
@@ -88,21 +88,21 @@ def bac_recipients():
 
 def notify_bac_of_changes(supplier, rows):
     return _send(
-        f'Supplier review needed: {supplier.company_name} changed their profile',
+        f'Vendor review needed: {supplier.company_name} changed their profile',
         [
             'Good day, BAC Secretariat.',
             '',
-            f'{supplier.company_name} changed their supplier profile, which sent the account back to Pending Review:',
+            f'{supplier.company_name} changed their vendor profile, which sent the account back to Pending Review:',
             *_change_lines(rows),
             '',
-            'Review the changes in Supplier Management. The Change Log in the supplier review lists every change.',
+            'Review the changes in Vendor Management. The Change Log in the vendor review lists every change.',
             '',
-            f'Supplier Management: {settings.FRONTEND_ORIGIN}/admin',
+            f'Vendor Management: {settings.FRONTEND_ORIGIN}/admin',
             '',
             FOOTER,
         ],
         bac_recipients(),
-        f'BAC change alert (supplier {supplier.id})',
+        f'BAC change alert (vendor {supplier.id})',
     )
 
 
@@ -112,7 +112,7 @@ def send_changes_approved(supplier, rows):
         [
             _greeting(supplier),
             '',
-            f'The BAC Secretariat has reviewed and approved the following changes to the supplier profile of '
+            f'The BAC Secretariat has reviewed and approved the following changes to the vendor profile of '
             f'{supplier.company_name}:',
             *_change_lines(rows),
             '',
@@ -124,5 +124,5 @@ def send_changes_approved(supplier, rows):
             FOOTER,
         ],
         [(supplier.email or '').strip()],
-        f'changes-approved (supplier {supplier.id})',
+        f'changes-approved (vendor {supplier.id})',
     )

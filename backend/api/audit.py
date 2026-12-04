@@ -48,8 +48,8 @@ ENTITY_AUDIT_LOG = 'audit_log'
 ENTITY_LABELS = {
     ENTITY_PR: 'Purchase Request',
     ENTITY_PR_ITEM: 'PR item',
-    ENTITY_SUPPLIER: 'Supplier',
-    ENTITY_SUPPLIER_DOCUMENT: 'Supplier document',
+    ENTITY_SUPPLIER: 'Vendor',
+    ENTITY_SUPPLIER_DOCUMENT: 'Vendor document',
     ENTITY_RFQ: 'RFQ',
     ENTITY_QUOTATION: 'Quotation',
     ENTITY_USER: 'User account',

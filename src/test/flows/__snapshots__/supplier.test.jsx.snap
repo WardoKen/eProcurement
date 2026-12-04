@@ -1,6 +1,6 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`supplier registration wizard > submits the full registration as multipart form data 1`] = `
+exports[`vendor registration wizard > submits the full registration as multipart form data 1`] = `
 [
   [
     "companyName",

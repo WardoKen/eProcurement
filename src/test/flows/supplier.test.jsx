@@ -16,7 +16,7 @@ const portalRoutes = (overrides = {}) => ({
   ...overrides,
 })
 
-describe('supplier portal', () => {
+describe('vendor portal', () => {
   it('dashboard loads the summary and matching opportunities', async () => {
     signIn(supplierUser)
     const api = installApi(portalRoutes())
@@ -160,7 +160,7 @@ describe('supplier portal', () => {
   }
   const profileCategories = [{ id: 1, name: 'Office Supplies' }, { id: 2, name: 'Janitorial Supplies' }]
 
-  it('an approved supplier sees company name, TIN and business type as read-only', async () => {
+  it('an approved vendor sees company name, TIN and business type as read-only', async () => {
     signIn(supplierUser)
     const api = installApi(portalRoutes({
       'GET /api/suppliers/7/profile/': { json: approvedProfile },
@@ -193,7 +193,7 @@ describe('supplier portal', () => {
     expect(body).not.toHaveProperty('business_type')
   })
 
-  it('an approved supplier changing categories confirms, then goes back to BAC review', async () => {
+  it('an approved vendor changing categories confirms, then goes back to BAC review', async () => {
     signIn(supplierUser)
     const api = installApi(portalRoutes({
       'GET /api/suppliers/7/profile/': { json: approvedProfile },
@@ -221,7 +221,7 @@ describe('supplier portal', () => {
     expect(api.find('GET', '/api/suppliers/7/rfqs/')).toHaveLength(0)
   })
 
-  it('an approved supplier saving without changes stays approved, with no review prompt', async () => {
+  it('an approved vendor saving without changes stays approved, with no review prompt', async () => {
     signIn(supplierUser)
     const api = installApi(portalRoutes({
       'GET /api/suppliers/7/profile/': { json: { ...approvedProfile, contact_phone: '0917-123-4567' } },
@@ -260,7 +260,7 @@ describe('supplier portal', () => {
     expect(screen.queryByText('₱1,000.00')).not.toBeInTheDocument()
   })
 
-  it('a supplier still under review sees the access status instead of RFQs', async () => {
+  it('a vendor still under review sees the access status instead of RFQs', async () => {
     signIn({ ...supplierUser, supplier_status: 'Pending Review' })
     const api = installApi(portalRoutes())
     const { user } = renderAt('/supplier')
@@ -272,7 +272,7 @@ describe('supplier portal', () => {
   })
 })
 
-describe('supplier registration wizard', () => {
+describe('vendor registration wizard', () => {
   it('submits the full registration as multipart form data', async () => {
     const api = installApi({
       'GET /api/categories/': { json: [{ id: 1, name: 'IT Equipment' }, { id: 2, name: 'Janitorial Services' }] },
@@ -281,7 +281,7 @@ describe('supplier registration wizard', () => {
     })
     const { user } = renderAt('/supplier/register')
 
-    await user.type(screen.getByLabelText(/company \/ supplier name/i), 'Acme Supplies, Inc.')
+    await user.type(screen.getByLabelText(/company \/ vendor name/i), 'Acme Supplies, Inc.')
     await user.type(screen.getByLabelText(/business address/i), 'Cebu City')
     await user.type(screen.getByLabelText(/tin number/i), '123456789000')
     expect(screen.getByLabelText(/tin number/i)).toHaveValue('123-456-789-000')
@@ -326,7 +326,7 @@ describe('supplier registration wizard', () => {
     installApi({ 'GET /api/categories/': { json: [{ id: 1, name: 'IT Equipment' }] } })
     const { user } = renderAt('/supplier/register')
 
-    await user.type(screen.getByLabelText(/company \/ supplier name/i), 'Acme Supplies, Inc.')
+    await user.type(screen.getByLabelText(/company \/ vendor name/i), 'Acme Supplies, Inc.')
     await user.type(screen.getByLabelText(/business address/i), 'Cebu City')
     await user.type(screen.getByLabelText(/tin number/i), '123456789000')
     await user.type(screen.getByLabelText(/contact person/i), 'Jo Reyes')

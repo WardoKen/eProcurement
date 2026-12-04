@@ -38,7 +38,7 @@ export default function CategoryProgress({ progress, onOpenMatching, headingLeve
             </span>
             {onOpenMatching && group.categorized && (
               <button type="button" className="link-like pr-group-link" onClick={() => onOpenMatching(group)}
-                aria-label={`Open supplier matching for ${group.category}`}>
+                aria-label={`Open vendor matching for ${group.category}`}>
                 Open matching <ArrowRight size={13} aria-hidden="true" />
               </button>
             )}

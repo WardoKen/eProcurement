@@ -46,9 +46,9 @@ RANK = {step: index for index, step in enumerate(STEPS)}
 LABELS = {
     'submitted': 'Submitted',
     'under_review': 'Under BAC Review',
-    'supplier_matching': 'Supplier Matching',
+    'supplier_matching': 'Vendor Matching',
     'rfq_sent': 'RFQ Sent',
-    'supplier_response': 'Supplier Response',
+    'supplier_response': 'Vendor Response',
     'completed': 'Completed',
     'rejected': 'Rejected',
 }

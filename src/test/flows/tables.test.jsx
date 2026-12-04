@@ -72,7 +72,7 @@ describe('PR monitoring table', () => {
   })
 })
 
-describe('supplier management list', () => {
+describe('vendor management list', () => {
   const suppliers = [
     { id: 1, company_name: 'Bravo Trading', status: 'Approved', email: 'b@x.ph' },
     { id: 2, company_name: 'Alpha Supplies', status: 'Pending Review', email: 'a@x.ph' },
@@ -85,7 +85,7 @@ describe('supplier management list', () => {
     signIn(adminUser)
     const api = installApi(supplierRoutes)
     const { user } = renderAt('/admin')
-    await user.click(screen.getAllByRole('button', { name: /^suppliers/i })[0])
+    await user.click(screen.getAllByRole('button', { name: /^vendors/i })[0])
     await screen.findByText('Alpha Supplies')
     await showSupplierTab(user, 'All')
 
@@ -104,7 +104,7 @@ describe('supplier management list', () => {
   })
 })
 
-describe('supplier portal lists', () => {
+describe('vendor portal lists', () => {
   const supplier = { role: 'supplier', username: 'acme', supplier_id: 7, supplier_status: 'Approved' }
   const base = {
     'GET /api/suppliers/7/profile/': { json: { company_name: 'Acme' } },

@@ -74,7 +74,7 @@ def require_auth(role=None, owner_param=None, owner_exempt_roles=()):
                 except (TypeError, ValueError):
                     url_supplier_id = None
                 if session_supplier_id is None or url_supplier_id != session_supplier_id:
-                    return _auth_error('You do not have permission to access this supplier.', 403)
+                    return _auth_error('You do not have permission to access this vendor.', 403)
 
             request.auth_user = user
             request.auth_role = user.role.name

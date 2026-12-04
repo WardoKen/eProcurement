@@ -142,7 +142,7 @@ describe('ProcurementStepper', () => {
     expect(screen.queryByText(/evaluation|po issuance/i)).not.toBeInTheDocument()
   })
 
-  it('tells a supplier their quotation was submitted once it is uploaded', () => {
+  it('tells a vendor their quotation was submitted once it is uploaded', () => {
     render(<ProcurementStepper status="quotation_received" audience="supplier" />)
     const steps = screen.getAllByRole('listitem')
     expect(screen.queryByRole('listitem', { current: 'step' })).not.toBeInTheDocument()
@@ -158,9 +158,9 @@ describe('display components', () => {
   })
 
   it('Breadcrumbs marks the last item as the current page', () => {
-    render(<Breadcrumbs items={[{ label: 'Admin', onClick: () => {} }, { label: 'Supplier Matching' }]} />)
+    render(<Breadcrumbs items={[{ label: 'Admin', onClick: () => {} }, { label: 'Vendor Matching' }]} />)
     expect(screen.getByRole('navigation', { name: 'Breadcrumb' })).toBeInTheDocument()
-    expect(screen.getByText('Supplier Matching')).toHaveAttribute('aria-current', 'page')
+    expect(screen.getByText('Vendor Matching')).toHaveAttribute('aria-current', 'page')
   })
 
   it('ErrorBoundary shows recovery actions and retries', async () => {

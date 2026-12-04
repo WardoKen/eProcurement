@@ -111,7 +111,7 @@ def document_state(supplier, on_date=None, documents=None):
 
 def ineligible_message(state):
     """The backend error for an RFQ to an ineligible supplier."""
-    return 'This supplier is not eligible for new RFQs: ' + '; '.join(state['reasons']) + '.'
+    return 'This vendor is not eligible for new RFQs: ' + '; '.join(state['reasons']) + '.'
 
 
 def expiring_documents(suppliers, on_date=None, days=EXPIRING_SOON_DAYS):

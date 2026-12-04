@@ -13,7 +13,7 @@ export const reasonProblem = (text) => {
 export const ROLE_LABELS = {
   admin: 'BAC',
   buyer: 'End User',
-  supplier: 'Supplier',
+  supplier: 'Vendor',
 }
 
 export const roleLabel = (role) => ROLE_LABELS[role] || (role ? role : 'Not signed in')

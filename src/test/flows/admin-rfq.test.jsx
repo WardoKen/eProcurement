@@ -45,11 +45,11 @@ const otherSuppliers = [
 async function openMatching(user) {
   await user.click(screen.getAllByRole('button', { name: /^purchase requests/i })[0])
   await user.click(await screen.findByRole('button', { name: /continue matching/i }))
-  await screen.findByText(/category-matched suppliers/i)
+  await screen.findByText(/category-matched vendors/i)
 }
 
-describe('supplier matching and RFQ distribution', () => {
-  it('saves, then sends, an RFQ to a category-matched supplier', async () => {
+describe('vendor matching and RFQ distribution', () => {
+  it('saves, then sends, an RFQ to a category-matched vendor', async () => {
     signIn(adminUser)
     const api = installApi(routes)
     const { user } = renderAt('/admin')
@@ -62,7 +62,7 @@ describe('supplier matching and RFQ distribution', () => {
       return input
     })
     // The email is written automatically: no subject/message to fill in.
-    expect(await screen.findByRole('heading', { name: /email to supplier/i })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: /email to vendor/i })).toBeInTheDocument()
     expect(screen.queryByLabelText(/rfq message/i)).not.toBeInTheDocument()
     await user.type(mode, 'Small Value Procurement')
     await user.click(screen.getByRole('button', { name: /^save rfq/i }))
@@ -71,7 +71,7 @@ describe('supplier matching and RFQ distribution', () => {
     expect(api.find('POST', '/api/pr/43/rfq/')[0].body).toMatchSnapshot('save body')
     expect(api.find('PATCH', '/api/pr/43/rfq/')).toHaveLength(0)
 
-    await user.click(await screen.findByRole('button', { name: /send rfq to supplier/i }))
+    await user.click(await screen.findByRole('button', { name: /send rfq to vendor/i }))
     await acceptConfirmation(user)
 
     await waitFor(() => expect(api.find('PATCH', '/api/pr/43/rfq/')).toHaveLength(1))
@@ -86,20 +86,20 @@ describe('supplier matching and RFQ distribution', () => {
     const { user } = renderAt('/admin')
     await openMatching(user)
     await user.click(screen.getByRole('button', { name: /request quotation/i }))
-    await screen.findByRole('heading', { name: /email to supplier/i })
+    await screen.findByRole('heading', { name: /email to vendor/i })
     await user.type(document.querySelector('input[list="procurement-mode-options"]'), 'Shopping')
     await user.click(screen.getByRole('button', { name: /^save rfq/i }))
     await waitFor(() => expect(api.find('POST', '/api/pr/43/rfq/')).toHaveLength(1))
 
     window.confirm.mockImplementation(() => false)
-    await user.click(await screen.findByRole('button', { name: /send rfq to supplier/i }))
+    await user.click(await screen.findByRole('button', { name: /send rfq to vendor/i }))
     const dialog = screen.queryByRole('alertdialog')
     if (dialog) await user.click(within(dialog).getByRole('button', { name: /cancel/i }))
 
     expect(api.find('PATCH', '/api/pr/43/rfq/')).toHaveLength(0)
   })
 
-  it('lists other registered suppliers on open, searches them, and selects one as a manual BAC selection', async () => {
+  it('lists other registered vendors on open, searches them, and selects one as a manual BAC selection', async () => {
     signIn(adminUser)
     const api = installApi({
       ...routes,
@@ -115,26 +115,26 @@ describe('supplier matching and RFQ distribution', () => {
     expect(api.calls.some((c) => c.path === '/api/suppliers/search/?approved_only=1')).toBe(true)
 
     // Search covers products and services, not only the company name.
-    await user.type(screen.getByRole('searchbox', { name: /search suppliers/i }), 'laptop')
+    await user.type(screen.getByRole('searchbox', { name: /search vendors/i }), 'laptop')
     await waitFor(() => expect(api.calls.some((c) => c.path === '/api/suppliers/search/?q=laptop&approved_only=1')).toBe(true))
 
-    await user.click(within(card).getByRole('button', { name: /select supplier/i }))
-    await screen.findByRole('heading', { name: /email to supplier/i })
+    await user.click(within(card).getByRole('button', { name: /select vendor/i }))
+    await screen.findByRole('heading', { name: /email to vendor/i })
     await user.type(document.querySelector('input[list="procurement-mode-options"]'), 'Shopping')
     await user.click(screen.getByRole('button', { name: /^save rfq/i }))
     await waitFor(() => expect(api.find('POST', '/api/pr/43/rfq/')).toHaveLength(1))
     expect(api.find('POST', '/api/pr/43/rfq/')[0].body).toMatchObject({ supplier_id: 12, selection_type: 'manual_bac' })
   })
 
-  it('issues a manual RFQ to an unregistered supplier', async () => {
+  it('issues a manual RFQ to an unregistered vendor', async () => {
     signIn(adminUser)
     const api = installApi(routes)
     const { user } = renderAt('/admin')
     await openMatching(user)
 
-    await user.click(screen.getByRole('button', { name: /add unregistered supplier/i }))
-    const dialog = await screen.findByRole('dialog', { name: /add unregistered supplier/i })
-    await user.type(within(dialog).getByLabelText(/company \/ supplier name/i), "Juan's Aircon Services")
+    await user.click(screen.getByRole('button', { name: /add unregistered vendor/i }))
+    const dialog = await screen.findByRole('dialog', { name: /add unregistered vendor/i })
+    await user.type(within(dialog).getByLabelText(/company \/ vendor name/i), "Juan's Aircon Services")
     await user.type(within(dialog).getByLabelText(/mode of procurement/i), 'Shopping')
     await user.selectOptions(within(dialog).getByLabelText(/quotation basis/i), 'LINE')
     await user.click(within(dialog).getByRole('button', { name: /create rfq/i }))
@@ -150,7 +150,7 @@ describe('supplier matching and RFQ distribution', () => {
   })
 })
 
-describe('item-level supplier matching', () => {
+describe('item-level vendor matching', () => {
   const itemMatch = (group, source) => ({
     ...supplierMatch,
     item_count: 2,
@@ -182,7 +182,7 @@ describe('item-level supplier matching', () => {
     ],
   }
 
-  it('shows real coverage and the item matches per supplier, selecting no one', async () => {
+  it('shows real coverage and the item matches per vendor, selecting no one', async () => {
     signIn(adminUser)
     const api = installApi({ ...routes, 'GET /api/pr/43/supplier-match/': { json: itemMatch([acme, beta], 'ai') } })
     const { user } = renderAt('/admin')
@@ -339,8 +339,8 @@ describe('assign categories', () => {
     const { user } = renderAt('/admin')
     await openAssignCategories(user)
 
-    expect(await screen.findByText('AI suggestions are unavailable right now. Please assign categories manually.')).toBeInTheDocument()
-    expect(screen.queryByRole('columnheader', { name: 'AI Suggestion' })).not.toBeInTheDocument()
+    expect(await screen.findByText('Suggestions are unavailable right now. Please assign categories manually.')).toBeInTheDocument()
+    expect(screen.queryByRole('columnheader', { name: 'Suggestion' })).not.toBeInTheDocument()
 
     // Manual assignment still works.
     const first = screen.getByRole('combobox', { name: 'Category for item 1' })
@@ -463,7 +463,7 @@ describe('assign categories', () => {
     const { user } = renderAt('/admin')
     await openAssignCategories(user)
 
-    expect(await screen.findByText('AI suggestions are unavailable right now. Please assign categories manually.')).toBeInTheDocument()
+    expect(await screen.findByText('Suggestions are unavailable right now. Please assign categories manually.')).toBeInTheDocument()
   })
 
   it('possible contract splitting asks for a justification before the RFQ is issued', async () => {
@@ -484,12 +484,12 @@ describe('assign categories', () => {
     const { user } = renderAt('/admin')
     await openMatching(user)
     await user.click(screen.getByRole('button', { name: /request quotation/i }))
-    await screen.findByRole('heading', { name: /email to supplier/i })
+    await screen.findByRole('heading', { name: /email to vendor/i })
     await user.type(document.querySelector('input[list="procurement-mode-options"]'), 'Small Value Procurement')
     await user.click(screen.getByRole('button', { name: /^save rfq/i }))
     await waitFor(() => expect(api.find('POST', '/api/pr/43/rfq/')).toHaveLength(1))
 
-    await user.click(await screen.findByRole('button', { name: /send rfq to supplier/i }))
+    await user.click(await screen.findByRole('button', { name: /send rfq to vendor/i }))
     await acceptConfirmation(user)
 
     // Refused: the warning lists the related PR and the combined total.

@@ -44,7 +44,7 @@ describe('admin dashboard', () => {
     })
     renderAt('/admin')
 
-    expect(await screen.findByText(/no suppliers registered yet/i)).toBeInTheDocument()
+    expect(await screen.findByText(/no vendors registered yet/i)).toBeInTheDocument()
     expect(screen.getByText(/no purchase requests found/i)).toBeInTheDocument()
   })
 })
@@ -282,7 +282,7 @@ describe('end user live status', () => {
     signIn(buyerUser)
     const api = installApi({
       'GET /api/pr/next-number/': { json: { pr_no: '2026-11-001' } },
-      'GET /api/pr/list/': { json: [{ ...numberedPr, display_stage: 'supplier_matching', display_status: 'Supplier Matching' }] },
+      'GET /api/pr/list/': { json: [{ ...numberedPr, display_stage: 'supplier_matching', display_status: 'Vendor Matching' }] },
     })
     const { user } = renderAt('/enduser')
 
@@ -355,7 +355,7 @@ describe('end user live status records', () => {
     installApi({
       'GET /api/pr/next-number/': { json: { pr_no: '2026-11-001' } },
       'GET /api/pr/list/': { json: [
-        { ...numberedPr, display_stage: 'supplier_matching', display_status: 'Supplier Matching' },
+        { ...numberedPr, display_stage: 'supplier_matching', display_status: 'Vendor Matching' },
         { ...numberedPr, id: 50, pr_no: '2026-10-007', display_stage: 'under_review', display_status: 'Under BAC Review' },
       ] },
     })
@@ -410,7 +410,7 @@ describe('dashboard KPI tiles', () => {
     const tile = (label) => within(kpis).getByText(label).closest('li')
     expect(tile('Purchase Requests')).toHaveTextContent('4PRs')
     expect(tile('Purchase Requests')).toHaveTextContent('1 awaiting a PR number')
-    expect(tile('Registered suppliers')).toHaveTextContent('2 approved')
+    expect(tile('Registered vendors')).toHaveTextContent('2 approved')
     expect(tile('RFQs sent')).toHaveTextContent('5RFQs')
     expect(tile('RFQ response rate')).toHaveTextContent('40%')
   })
@@ -422,7 +422,7 @@ describe('dashboard KPI tiles', () => {
 
     const queue = await screen.findByRole('region', { name: 'Waiting on the BAC' })
     expect(within(queue).getByText('1 Purchase Request needs a PR number')).toBeInTheDocument()
-    expect(within(queue).getByText('1 supplier is waiting for evaluation')).toBeInTheDocument()
+    expect(within(queue).getByText('1 vendor is waiting for evaluation')).toBeInTheDocument()
     // 5 RFQs sent, 2 with a quotation.
     expect(within(queue).getByText('3 RFQs are still awaiting a quotation')).toBeInTheDocument()
 
@@ -444,7 +444,7 @@ describe('dashboard KPI tiles', () => {
     expect(within(kpis).getByText('Available once RFQs are sent.')).toBeInTheDocument()
   })
 
-  it('supplier dashboard shows a retryable error instead of silent zeros', async () => {
+  it('vendor dashboard shows a retryable error instead of silent zeros', async () => {
     signIn({ role: 'supplier', username: 'acme', supplier_id: 7, supplier_status: 'Approved' })
     const api = installApi({
       'GET /api/suppliers/7/dashboard/': { status: 500, json: {} },

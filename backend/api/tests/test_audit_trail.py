@@ -218,7 +218,7 @@ class PRSoftDeleteTests(TestCase):
                            rfq_no='RFQ-2026-12-001:01', status=RFQ.STATUS_SENT)
         response = self._delete()
         self.assertEqual(response.status_code, 409)
-        self.assertEqual(response.json()['message'], "This PR already has RFQs sent to suppliers and can't be deleted.")
+        self.assertEqual(response.json()['message'], "This PR already has RFQs sent to vendors and can't be deleted.")
         self.assertFalse(PurchaseRequest.all_objects.get(id=self.pr.id).is_deleted)
 
     def test_pr_with_a_received_quotation_cannot_be_deleted(self):
@@ -296,7 +296,7 @@ class SupplierDeleteAndDeactivateTests(TestCase):
                            rfq_no='RFQ-2026-12-003:01', status=RFQ.STATUS_SENT)
         response = _json(self.client, 'delete', f'/api/suppliers/{self.supplier.id}/', {'reason': REASON})
         self.assertEqual(response.status_code, 409)
-        self.assertIn('Deactivate the supplier instead', response.json()['message'])
+        self.assertIn('Deactivate the vendor instead', response.json()['message'])
 
     def test_deactivated_supplier_keeps_history_but_is_not_matched_and_gets_no_rfqs(self):
         old_rfq = RFQ.objects.create(purchase_request=self.pr, supplier=self.supplier, subject='s', message='m',
@@ -459,7 +459,7 @@ class ActionLoggingTests(TestCase):
         self.assertEqual(number_format.changes, {'prefix': {'before': PRNumberFormat().prefix, 'after': 'CTU'}})
         self.assertEqual(notifications.changes, {'notify_new_pr': {'before': True, 'after': False}})
         exported = AuditLog.objects.get(action='exported')
-        self.assertEqual(exported.entity_label, 'Supplier report (CSV)')
+        self.assertEqual(exported.entity_label, 'Vendor report (CSV)')
 
     def test_supplier_decision_and_document_verification(self):
         supplier = Supplier.objects.create(company_name='Mandaue TechWorks', email='m@example.com')

@@ -18,7 +18,7 @@ const WORKFLOWS = {
     // finished "RFQ Sent" and is waiting on the quotation; once a quotation is
     // in (or the RFQ is completed) every step is done.
     currentIndex: { draft: 0, sent: 2, quotation_received: 3, completed: 3 },
-    currentText: { 0: 'Being prepared', 2: 'Awaiting supplier' },
+    currentText: { 0: 'Being prepared', 2: 'Awaiting vendor' },
     doneText: {},
     upcomingText: {},
   },

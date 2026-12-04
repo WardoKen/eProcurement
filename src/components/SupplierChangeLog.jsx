@@ -20,7 +20,7 @@ const formatWhen = (iso) => {
 }
 
 const actorLabel = (row) => {
-  const role = row.changed_by_role === 'admin' ? 'BAC' : row.changed_by_role === 'supplier' ? 'Supplier' : ''
+  const role = row.changed_by_role === 'admin' ? 'BAC' : row.changed_by_role === 'supplier' ? 'Vendor' : ''
   if (row.changed_by && role) return `${row.changed_by} (${role})`
   return row.changed_by || role || 'Unknown'
 }

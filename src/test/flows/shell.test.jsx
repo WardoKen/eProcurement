@@ -44,7 +44,7 @@ describe('app shell', () => {
     expect(crumbs).toHaveTextContent('End user accounts')
   })
 
-  it('keeps procurement items visible but marked for unapproved suppliers', () => {
+  it('keeps procurement items visible but marked for unapproved vendors', () => {
     signIn({ ...supplierUser, supplier_status: 'Pending Review' })
     installApi({ 'GET /api/suppliers/7/dashboard/': { json: {} }, 'GET /api/suppliers/7/opportunities/': { json: { opportunities: [] } } })
     renderAt('/supplier')
@@ -53,7 +53,7 @@ describe('app shell', () => {
     expect(screen.getByRole('button', { name: /^profile$/i })).toBeInTheDocument()
   })
 
-  it('approved suppliers see no lock markers', () => {
+  it('approved vendors see no lock markers', () => {
     signIn(supplierUser)
     installApi({ 'GET /api/suppliers/7/dashboard/': { json: {} }, 'GET /api/suppliers/7/opportunities/': { json: { opportunities: [] } } })
     renderAt('/supplier')

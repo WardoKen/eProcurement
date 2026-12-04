@@ -137,7 +137,7 @@ class SupplierChangeLogTests(TestCase):
             SupplierChangeLog.objects.all().delete()
 
         # A supplier is only ever soft-deleted; its history stays.
-        self.supplier.soft_delete(None, 'Duplicate account of another supplier')
+        self.supplier.soft_delete(None, 'Duplicate account of another vendor')
         self.assertTrue(SupplierChangeLog.objects.filter(supplier_id=self.supplier.id).exists())
         # Even a direct queryset delete is refused while history points at it.
         with self.assertRaises(ProtectedError):

@@ -151,7 +151,7 @@ class AIItemMatchingTests(TestCase):
 
     def test_unknown_ids_are_dropped(self):
         reply = self._good_reply() + [
-            {'supplier_id': 999999, 'item_id': self.tripod.id, 'level': 'direct', 'evidence': 'x', 'reason': 'Unknown supplier.'},
+            {'supplier_id': 999999, 'item_id': self.tripod.id, 'level': 'direct', 'evidence': 'x', 'reason': 'Unknown vendor.'},
             {'supplier_id': self.media.id, 'item_id': 999999, 'level': 'direct', 'evidence': 'Video tripods', 'reason': 'Unknown item.'},
         ]
         payload, _ = self._match(_fake_client(reply))
@@ -281,7 +281,7 @@ class AIItemMatchingTests(TestCase):
         for n in range(5):
             category = Category.objects.get_or_create(name=f'Group {n}')[0]
             self._item(f'Item for group {n}', category=category.name)
-            supplier = make_eligible_supplier(f'Supplier{n} Trading', category)
+            supplier = make_eligible_supplier(f'Vendor{n} Trading', category)
             supplier.products_services = f'Item for group {n}'
             supplier.save()
         lock, state = threading.Lock(), {'active': 0, 'peak': 0}

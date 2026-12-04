@@ -118,16 +118,16 @@
     {% endif %}
 
     <!-- 2. RFQs and responses -->
-    <h2>2. RFQs and supplier responses</h2>
+    <h2>2. RFQs and vendor responses</h2>
     <table class="figures"><tr>
       <td><div class="fig-value">{{ rfq.sent }}</div><div class="fig-label">RFQs sent ({{ rfq.prs }} PR{{ rfq.prs|pluralize }})</div></td>
-      <td><div class="fig-value">{{ rfq.responded }}</div><div class="fig-label">Answered by the supplier</div></td>
+      <td><div class="fig-value">{{ rfq.responded }}</div><div class="fig-label">Answered by the vendor</div></td>
       <td><div class="fig-value">{{ rfq.awaiting }}</div><div class="fig-label">Still awaiting a response</div></td>
       <td><div class="fig-value">{{ rfq.rate }}</div><div class="fig-label">Response rate</div></td>
     </tr></table>
 
     {% if rfq.sent %}
-    <p class="note">{{ rfq.quotations }} quotation{{ rfq.quotations|pluralize }} submitted through the supplier portal for these RFQs.</p>
+    <p class="note">{{ rfq.quotations }} quotation{{ rfq.quotations|pluralize }} submitted through the vendor portal for these RFQs.</p>
 
     <h3>By mode of procurement</h3>
     <table class="data" cellspacing="0" repeat="1">
@@ -158,7 +158,7 @@
         <td>{{ timeliness.posted_count }} PR{{ timeliness.posted_count|pluralize }} uploaded in the period and posted; {{ timeliness.not_posted }} not yet posted</td>
       </tr>
       <tr>
-        <td>RFQ sent to supplier response</td>
+        <td>RFQ sent to vendor response</td>
         <td class="num">{{ rfq.avg_response }}</td>
         <td>{{ rfq.response_count }} answered RFQ{{ rfq.response_count|pluralize }} with a recorded response time</td>
       </tr>
@@ -171,12 +171,12 @@
     <p class="note">{{ timeliness.posts_in_period }} posting{{ timeliness.posts_in_period|pluralize }} made in the period. {{ timeliness.currently_posted }} PR{{ timeliness.currently_posted|pluralize }} currently posted.</p>
 
     <!-- 4. Suppliers -->
-    <h2>4. Suppliers</h2>
+    <h2>4. Vendors</h2>
     <table class="figures"><tr>
       <td><div class="fig-value">{{ suppliers.registrations }}</div><div class="fig-label">New registrations in the period</div></td>
       <td><div class="fig-value">{{ suppliers.decision_total }}</div><div class="fig-label">BAC status decisions in the period</div></td>
-      <td><div class="fig-value">{{ suppliers.total }}</div><div class="fig-label">Suppliers registered (all time)</div></td>
-      <td><div class="fig-value">{{ suppliers.categories_covered }}</div><div class="fig-label">Categories with an approved supplier</div></td>
+      <td><div class="fig-value">{{ suppliers.total }}</div><div class="fig-label">Vendors registered (all time)</div></td>
+      <td><div class="fig-value">{{ suppliers.categories_covered }}</div><div class="fig-label">Categories with an approved vendor</div></td>
     </tr></table>
 
     <!-- Both lists are short (a handful of statuses), so they sit side by side. -->
@@ -192,19 +192,19 @@
       </td>
       <td class="gap"></td>
       <td class="half">
-        <h3>All suppliers by current status</h3>
+        <h3>All vendors by current status</h3>
         <table class="data" cellspacing="0">
-          <tr><th>Status</th><th class="num">Suppliers</th></tr>
+          <tr><th>Status</th><th class="num">Vendors</th></tr>
           {% for row in suppliers.current %}
           <tr><td>{{ row.label }}</td><td class="num">{{ row.count }}</td></tr>
           {% empty %}
-          <tr><td colspan="2" class="empty">No suppliers registered.</td></tr>
+          <tr><td colspan="2" class="empty">No vendors registered.</td></tr>
           {% endfor %}
         </table>
       </td>
     </tr></table>
 
-    <h3>Approved suppliers per category (as of today)</h3>
+    <h3>Approved vendors per category (as of today)</h3>
     {% if suppliers.category_rows %}
     <table class="data" cellspacing="0" repeat="1">
       <tr><th width="38%">Category</th><th class="num" width="10%">Approved</th><th width="4%"></th><th width="38%">Category</th><th class="num" width="10%">Approved</th></tr>
@@ -216,10 +216,10 @@
       {% endfor %}
     </table>
     {% else %}
-    <p class="empty">No category has an approved supplier yet.</p>
+    <p class="empty">No category has an approved vendor yet.</p>
     {% endif %}
     {% if suppliers.categories_uncovered %}
-    <p class="note">{{ suppliers.categories_uncovered }} other categor{{ suppliers.categories_uncovered|pluralize:"y,ies" }} {{ suppliers.categories_uncovered|pluralize:"has,have" }} no approved supplier yet.</p>
+    <p class="note">{{ suppliers.categories_uncovered }} other categor{{ suppliers.categories_uncovered|pluralize:"y,ies" }} {{ suppliers.categories_uncovered|pluralize:"has,have" }} no approved vendor yet.</p>
     {% endif %}
 
     <!-- 5. Flags -->

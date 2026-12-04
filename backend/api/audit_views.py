@@ -96,7 +96,7 @@ def audit_log_list(request):
             'actions': [{'value': value, 'label': label} for value, label in AuditLog.ACTION_CHOICES],
             'entity_types': [{'value': value, 'label': label} for value, label in audit.ENTITY_LABELS.items()],
             'roles': [{'value': 'admin', 'label': 'BAC (admin)'}, {'value': 'buyer', 'label': 'End User'},
-                      {'value': 'supplier', 'label': 'Supplier'}, {'value': 'none', 'label': 'Not signed in'}],
+                      {'value': 'supplier', 'label': 'Vendor'}, {'value': 'none', 'label': 'Not signed in'}],
         },
     })
 

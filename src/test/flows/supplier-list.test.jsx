@@ -47,14 +47,14 @@ const routes = (list = suppliers) => ({
 
 const names = () => [...document.querySelectorAll('#supplier-list-panel .supplier-name')].map((node) => node.textContent)
 const tab = (name) => screen.getByRole('tab', { name: new RegExp(`^${name}`, 'i') })
-const card = (name) => within(screen.getByRole('list', { name: /supplier summary/i })).getByRole('button', { name: new RegExp(name, 'i') })
+const card = (name) => within(screen.getByRole('list', { name: /vendor summary/i })).getByRole('button', { name: new RegExp(name, 'i') })
 
 async function openSuppliers(user) {
-  await user.click(screen.getAllByRole('button', { name: /^suppliers/i })[0])
+  await user.click(screen.getAllByRole('button', { name: /^vendors/i })[0])
   await screen.findByText('New Registration Trading', { selector: '.supplier-name' })
 }
 
-describe('supplier list views', () => {
+describe('vendor list views', () => {
   it('opens on Needs attention, with counts on every tab and card', async () => {
     signIn(adminUser)
     installApi(routes())
@@ -111,24 +111,24 @@ describe('supplier list views', () => {
     signIn(adminUser)
     installApi(routes([row(5, 'Quiet Hardware'), row(6, 'Undated Office Supply', suppliers[5])]))
     const { user } = renderAt('/admin')
-    await user.click(screen.getAllByRole('button', { name: /^suppliers/i })[0])
+    await user.click(screen.getAllByRole('button', { name: /^vendors/i })[0])
 
     expect(await screen.findByText(/nothing needs attention right now/i)).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: /show all suppliers/i }))
+    await user.click(screen.getByRole('button', { name: /show all vendors/i }))
     expect(names()).toEqual(['Quiet Hardware', 'Undated Office Supply'])
     const quietRow = screen.getByText('Quiet Hardware', { selector: '.supplier-name' }).closest('[role="listitem"]')
     expect(within(quietRow).getByText('Up to date')).toBeInTheDocument()
   })
 })
 
-describe('supplier row', () => {
+describe('vendor row', () => {
   it('shows one status pill, the subtitle and the most urgent item with "+N more"', async () => {
     signIn(adminUser)
     installApi(routes([row(2, 'Lapsed Permit Supplies', {
       ...suppliers[1], business_type: 'Corporation', categories: ['Office Supplies', 'Janitorial Supplies', 'IT Equipment', 'Furniture'],
     })]))
     const { user } = renderAt('/admin')
-    await user.click(screen.getAllByRole('button', { name: /^suppliers/i })[0])
+    await user.click(screen.getAllByRole('button', { name: /^vendors/i })[0])
     const item = (await screen.findByText('Lapsed Permit Supplies', { selector: '.supplier-name' })).closest('[role="listitem"]')
 
     expect(within(item).getByText('Corporation · Office Supplies, Janitorial Supplies +2 more')).toBeInTheDocument()
@@ -150,18 +150,18 @@ describe('supplier row', () => {
     signIn(adminUser)
     installApi(routes([row(5, 'Quiet Hardware', { email: 'orders@quiet.ph', contact_person: 'Lina Santos' }), row(4, 'Edited Profile Corp', suppliers[3])]))
     const { user } = renderAt('/admin')
-    await user.click(screen.getAllByRole('button', { name: /^suppliers/i })[0])
+    await user.click(screen.getAllByRole('button', { name: /^vendors/i })[0])
     await showSupplierTab(user, 'All')
-    await user.type(screen.getByLabelText(/search suppliers/i), 'lina santos')
+    await user.type(screen.getByLabelText(/search vendors/i), 'lina santos')
     expect(names()).toEqual(['Quiet Hardware'])
-    await user.clear(screen.getByLabelText(/search suppliers/i))
-    await user.type(screen.getByLabelText(/search suppliers/i), 'orders@quiet')
+    await user.clear(screen.getByLabelText(/search vendors/i))
+    await user.type(screen.getByLabelText(/search vendors/i), 'orders@quiet')
     expect(names()).toEqual(['Quiet Hardware'])
   })
 })
 
 describe('row actions menu', () => {
-  it('offers Approve / Reject only for pending suppliers, disabled with the reason until the documents allow it', async () => {
+  it('offers Approve / Reject only for pending vendors, disabled with the reason until the documents allow it', async () => {
     signIn(adminUser)
     installApi(routes())
     const { user } = renderAt('/admin')
@@ -172,7 +172,7 @@ describe('row actions menu', () => {
     expect(approve).toHaveAttribute('aria-disabled', 'true')
     expect(approve).toHaveAccessibleDescription(/every required document must be verified/i)
     await user.click(approve)
-    expect(screen.queryByRole('alertdialog', { name: /approve supplier/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('alertdialog', { name: /approve vendor/i })).not.toBeInTheDocument()
     await user.keyboard('{Escape}')
     expect(screen.getByRole('button', { name: 'More actions for New Registration Trading' })).toHaveFocus()
 
@@ -180,10 +180,10 @@ describe('row actions menu', () => {
     menu = await openRowMenu(user, 'Ready Decision Trading')
     expect(within(menu).getByRole('menuitem', { name: /^reject registration/i })).toHaveAttribute('aria-disabled', 'true')
     await user.click(within(menu).getByRole('menuitem', { name: /^approve registration/i }))
-    expect(await screen.findByRole('alertdialog', { name: /approve supplier/i })).toBeInTheDocument()
+    expect(await screen.findByRole('alertdialog', { name: /approve vendor/i })).toBeInTheDocument()
   })
 
-  it('has no decision for approved suppliers, and danger items for deactivate and delete', async () => {
+  it('has no decision for approved vendors, and danger items for deactivate and delete', async () => {
     signIn(adminUser)
     installApi(routes())
     const { user } = renderAt('/admin')
@@ -204,7 +204,7 @@ describe('row actions menu', () => {
 
     // Deactivate is confirmed with a reason, never immediate.
     await user.click(within(menu).getByRole('menuitem', { name: /^deactivate/i }))
-    expect(await screen.findByRole('alertdialog', { name: /deactivate supplier/i })).toBeInTheDocument()
+    expect(await screen.findByRole('alertdialog', { name: /deactivate vendor/i })).toBeInTheDocument()
   })
 })
 
@@ -231,18 +231,18 @@ describe('more filters', () => {
 })
 
 describe('header actions', () => {
-  it('keeps Add supplier as the main button and groups import and exports in one menu', async () => {
+  it('keeps Add vendor as the main button and groups import and exports in one menu', async () => {
     signIn(adminUser)
     installApi(routes())
     const { user } = renderAt('/admin')
     await openSuppliers(user)
 
-    expect(screen.getByRole('button', { name: 'Add supplier' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Add vendor' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Export Report' })).not.toBeInTheDocument()
     const trigger = screen.getByRole('button', { name: /^import \/ export/i })
     await user.click(trigger)
     const menu = screen.getByRole('menu', { name: 'Import / Export' })
-    expect(within(menu).getAllByRole('menuitem').map((item) => item.textContent)).toEqual(['Import suppliers', 'Export Report', 'Export Change Log'])
+    expect(within(menu).getAllByRole('menuitem').map((item) => item.textContent)).toEqual(['Import vendors', 'Export Report', 'Export Change Log'])
     await user.keyboard('{Escape}')
     expect(trigger).toHaveFocus()
   })

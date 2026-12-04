@@ -31,7 +31,7 @@ const adminRoutes = (documents) => ({
 })
 
 async function openSupplierReview(user) {
-  await user.click(screen.getAllByRole('button', { name: /^suppliers/i })[0])
+  await user.click(screen.getAllByRole('button', { name: /^vendors/i })[0])
   await user.click(await screen.findByRole('button', { name: /^review acme supplies/i }))
   return screen.findByRole('dialog', { name: /acme supplies/i })
 }
@@ -42,7 +42,7 @@ async function openCheck(user, review, index = 0) {
 }
 
 describe('BAC compares declared details with the document', () => {
-  it('decides documents only in the side-by-side review: Verify once every detail matches', async () => {
+  it('decides documents only in the side-by-side review: one Verify records every detail as matching', async () => {
     signIn(adminUser)
     const api = installApi(adminRoutes([permit]))
     const { user } = renderAt('/admin')
@@ -55,14 +55,19 @@ describe('BAC compares declared details with the document', () => {
 
     const check = await openCheck(user, review)
     expect(within(check).getByText('MP-2026-0142')).toBeInTheDocument()
-    expect(within(check).getByText(/mark every detail as match first: permit no\., issuing lgu, date issued, valid until/i)).toBeInTheDocument()
+    // No per-detail Match clicks: the BAC checks the file once and verifies.
+    expect(within(check).queryByRole('button', { name: /^match$/i })).not.toBeInTheDocument()
     expect(within(check).getByRole('button', { name: /reject document/i })).toBeDisabled()
     const verifyInCheck = within(check).getByRole('button', { name: /verify document/i })
-    for (const field of ['Permit no.', 'Issuing LGU', 'Date issued']) {
-      await user.click(within(within(check).getByRole('group', { name: `${field}: compare with the document` })).getByRole('button', { name: /^match$/i }))
-    }
+    expect(verifyInCheck).toBeEnabled()
+
+    // A detail marked Doesn't match blocks Verify until the mark is taken back.
+    const mismatch = within(within(check).getByRole('group', { name: 'Valid until: compare with the document' })).getByRole('button', { name: /doesn't match/i })
+    await user.click(mismatch)
     expect(verifyInCheck).toBeDisabled()
-    await user.click(within(within(check).getByRole('group', { name: 'Valid until: compare with the document' })).getByRole('button', { name: /^match$/i }))
+    expect(within(check).getByText(/marked doesn't match: valid until/i)).toBeInTheDocument()
+    await user.click(mismatch)
+    expect(mismatch).toHaveAttribute('aria-pressed', 'false')
     expect(verifyInCheck).toBeEnabled()
     await user.click(verifyInCheck)
 
@@ -130,7 +135,7 @@ describe('BAC compares declared details with the document', () => {
     const { user } = renderAt('/admin')
 
     // The list offers no direct Approve or Reject.
-    await user.click(screen.getAllByRole('button', { name: /^suppliers/i })[0])
+    await user.click(screen.getAllByRole('button', { name: /^vendors/i })[0])
     const row = (await screen.findByText('Acme Supplies, Inc.', { selector: '.supplier-name' })).closest('[role="listitem"]')
     expect(within(row).queryByRole('button', { name: /^approve$/i })).not.toBeInTheDocument()
     expect(within(row).queryByRole('button', { name: /^reject$/i })).not.toBeInTheDocument()
@@ -182,7 +187,7 @@ describe('BAC compares declared details with the document', () => {
 })
 
 describe('validity badges and matching', () => {
-  it('badges suppliers with expired or expiring documents in the list', async () => {
+  it('badges vendors with expired or expiring documents in the list', async () => {
     signIn(adminUser)
     installApi({
       ...adminRoutes([permit]),
@@ -192,7 +197,7 @@ describe('validity badges and matching', () => {
       ] }] },
     })
     const { user } = renderAt('/admin')
-    await user.click(screen.getAllByRole('button', { name: /^suppliers/i })[0])
+    await user.click(screen.getAllByRole('button', { name: /^vendors/i })[0])
     const row = (await screen.findByText('Acme Supplies, Inc.', { selector: '.supplier-name' })).closest('[role="listitem"]')
     // The most urgent item on the row, the rest behind "+1 more".
     expect(within(row).getByText("Mayor's Permit expired (Nov 28, 2026)")).toBeInTheDocument()
@@ -201,7 +206,7 @@ describe('validity badges and matching', () => {
     expect(within(row).getByRole('dialog', { name: /needs attention/i })).toHaveTextContent('Tax Clearance expires in 17 days')
   })
 
-  it('lists excluded suppliers with the reason and flags expiring ones that still match', async () => {
+  it('lists excluded vendors with the reason and flags expiring ones that still match', async () => {
     signIn(adminUser)
     const group = supplierMatch.groups[0]
     installApi({
@@ -223,20 +228,20 @@ describe('validity badges and matching', () => {
     await user.click(await screen.findByRole('button', { name: /continue matching/i }))
 
     expect(await screen.findByText('Expiring soon: Tax Clearance (valid until 2026-12-20)')).toBeInTheDocument()
-    await user.click(screen.getByText('Excluded suppliers (1)'))
+    await user.click(screen.getByText('Excluded vendors (1)'))
     expect(screen.getByText('Expired Permit Demo Supplies')).toBeInTheDocument()
     expect(screen.getByText("Expired: Mayor's Permit (valid until 2026-11-28)")).toBeInTheDocument()
   })
 })
 
-describe('supplier side', () => {
+describe('vendor side', () => {
   it('requires the detail fields at registration before continuing', async () => {
     installApi({
       'GET /api/categories/': { json: [{ id: 1, name: 'IT Equipment' }] },
       'GET /api/document-fields/': { json: documentFieldsResponse },
     })
     const { user } = renderAt('/supplier/register')
-    await user.type(screen.getByLabelText(/company \/ supplier name/i), 'Acme Supplies, Inc.')
+    await user.type(screen.getByLabelText(/company \/ vendor name/i), 'Acme Supplies, Inc.')
     await user.type(screen.getByLabelText(/business address/i), 'Cebu City')
     await user.type(screen.getByLabelText(/tin number/i), '123456789000')
     await user.type(screen.getByLabelText(/contact person/i), 'Jo Reyes')

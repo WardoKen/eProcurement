@@ -348,7 +348,7 @@ export function AuditTrailPage({ apiBaseUrl, onDownload }) {
               type="search"
               value={filters.search}
               onChange={(event) => setFilter('search', event.target.value)}
-              placeholder="PR number, supplier name or reason"
+              placeholder="PR number, vendor name or reason"
             />
           </div>
         </div>

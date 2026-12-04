@@ -138,7 +138,7 @@ class NewSupplierEmailTests(BacActivityEmailTestCase):
         response = self._register()
 
         self.assertEqual(response.status_code, 201, response.content)
-        email = self.assertOneBacEmail('New supplier registration: Acme Supply')
+        email = self.assertOneBacEmail('New vendor registration: Acme Supply')
         self.assertIn('Pending Review', email.body)
         self.assertIn('Contact person: Jane Doe', email.body)
         self.assertIn('Categories: Office Supplies', email.body)

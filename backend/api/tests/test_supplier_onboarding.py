@@ -37,7 +37,7 @@ def _login_as(client, role_name):
     return user
 
 
-def _csv(*lines, bom=False, name='suppliers.csv'):
+def _csv(*lines, bom=False, name='vendors.csv'):
     text = '\n'.join([HEADER, *lines]) + '\n'
     data = text.encode('utf-8')
     if bom:
@@ -190,7 +190,7 @@ class ImportTests(OnboardingTestCase):
         self.assertIn('Unknown business type', ' '.join(rows[5]['errors']))
         self.assertIn('Unknown category: "Rockets"', ' '.join(rows[6]['errors']))
         self.assertIn('row 2 of this file', ' '.join(rows[7]['errors']))
-        self.assertIn('existing supplier "Existing Trading"', ' '.join(rows[8]['errors']))
+        self.assertIn('existing vendor "Existing Trading"', ' '.join(rows[8]['errors']))
         self.assertEqual(Supplier.objects.count(), 1)
         self.assertFalse(SupplierInvitation.objects.exists())
         self.assertEqual(len(mail.outbox), 0)
@@ -230,10 +230,10 @@ class ImportTests(OnboardingTestCase):
 
     def test_file_problems_are_reported_without_saving(self):
         cases = [
-            (SimpleUploadedFile('suppliers.xlsx', b'PK\x03\x04', content_type='application/vnd.ms-excel'), 'Only CSV'),
-            (SimpleUploadedFile('suppliers.csv', HEADER.encode('cp1252') + b'\nCaf\xe9,a@b.ph,,,Others,,,,,Office Supplies\n'), 'UTF-8'),
-            (SimpleUploadedFile('suppliers.csv', b'company_name,email\nA,a@b.ph\n'), 'missing these columns'),
-            (_csv(), 'no suppliers'),
+            (SimpleUploadedFile('vendors.xlsx', b'PK\x03\x04', content_type='application/vnd.ms-excel'), 'Only CSV'),
+            (SimpleUploadedFile('vendors.csv', HEADER.encode('cp1252') + b'\nCaf\xe9,a@b.ph,,,Others,,,,,Office Supplies\n'), 'UTF-8'),
+            (SimpleUploadedFile('vendors.csv', b'company_name,email\nA,a@b.ph\n'), 'missing these columns'),
+            (_csv(), 'no vendors'),
             (_csv(*[f'Co {n},co{n}@example.com,,,Others,,,,,Office Supplies' for n in range(501)]), 'more than 500'),
         ]
         for upload, message in cases:

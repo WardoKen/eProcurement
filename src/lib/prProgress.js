@@ -3,9 +3,9 @@
 
 export const PROGRESS_STEPS = [
   { key: 'under_review', label: 'Under BAC Review' },
-  { key: 'supplier_matching', label: 'Supplier Matching' },
+  { key: 'supplier_matching', label: 'Vendor Matching' },
   { key: 'rfq_sent', label: 'RFQ Sent' },
-  { key: 'supplier_response', label: 'Supplier Response' },
+  { key: 'supplier_response', label: 'Vendor Response' },
   { key: 'completed', label: 'Completed' },
 ]
 

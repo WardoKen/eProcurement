@@ -142,7 +142,7 @@ ROLE_LABELS = {
     'admin': 'BAC Secretariat',
     'bac_chair': 'BAC Chair',
     'buyer': 'End User',
-    'supplier': 'Supplier',
+    'supplier': 'Vendor',
 }
 
 

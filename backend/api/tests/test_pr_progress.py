@@ -38,7 +38,7 @@ class PRProgressTests(TestCase):
         self.supplier_count += 1
         rfq = RFQ.objects.create(
             purchase_request=pr, category=self.categories[category] if category else None,
-            supplier=Supplier.objects.create(company_name=f'Supplier {self.supplier_count}', status='Approved'),
+            supplier=Supplier.objects.create(company_name=f'Vendor {self.supplier_count}', status='Approved'),
             subject='RFQ', message='m', status=status,
             sent_at=(sent_at or timezone.now()) if status != RFQ.STATUS_DRAFT else None,
         )
@@ -72,7 +72,7 @@ class PRProgressTests(TestCase):
         record = self._record(pr)
         progress = record['progress']
         self.assertEqual(progress['overall_status'], 'supplier_matching')
-        self.assertEqual(progress['overall_label'], 'Supplier Matching · RFQ sent for 1 of 2 categories')
+        self.assertEqual(progress['overall_label'], 'Vendor Matching · RFQ sent for 1 of 2 categories')
         self.assertEqual(progress['step_reach']['rfq_sent'], 1)
         groups = self._groups(record)
         self.assertEqual((groups[PAPER]['status'], groups[PAPER]['item_count'], groups[PAPER]['rfqs_issued'],

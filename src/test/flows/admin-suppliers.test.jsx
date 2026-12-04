@@ -19,7 +19,7 @@ const routes = {
 }
 
 async function openSupplierReview(user) {
-  await user.click(screen.getAllByRole('button', { name: /^suppliers/i })[0])
+  await user.click(screen.getAllByRole('button', { name: /^vendors/i })[0])
   await user.click(await screen.findByRole('button', { name: /^review acme supplies/i }))
   return screen.findByRole('dialog', { name: /acme supplies/i })
 }
@@ -30,8 +30,8 @@ async function confirmDecision(user) {
   await user.click(buttons[buttons.length - 1])
 }
 
-describe('supplier verification', () => {
-  it('marks suppliers with profile changes the BAC has not reviewed in the list', async () => {
+describe('vendor verification', () => {
+  it('marks vendors with profile changes the BAC has not reviewed in the list', async () => {
     signIn(adminUser)
     installApi({
       ...routes,
@@ -41,7 +41,7 @@ describe('supplier verification', () => {
       ] },
     })
     const { user } = renderAt('/admin')
-    await user.click(screen.getAllByRole('button', { name: /^suppliers/i })[0])
+    await user.click(screen.getAllByRole('button', { name: /^vendors/i })[0])
 
     const acme = (await screen.findByText('Acme Supplies, Inc.', { selector: '.supplier-name' })).closest('[role="listitem"]')
     // Unreviewed changes are an attention item on the row.
@@ -50,7 +50,7 @@ describe('supplier verification', () => {
     expect(within(beta).queryByText(/profile change/)).not.toBeInTheDocument()
   })
 
-  it('approve sends status, remarks and per-document decisions', async () => {
+  it('approve sends status, no remarks and per-document decisions', async () => {
     signIn(adminUser)
     const api = installApi(routes)
     const { user } = renderAt('/admin')
@@ -61,6 +61,9 @@ describe('supplier verification', () => {
     await reviewDocument(user, review, 'BIR Registration', 'Verify')
     await reviewDocument(user, review, 'Tax Clearance', 'Verify')
     await user.click(within(review).getByRole('button', { name: /approve registration/i }))
+    // An approval asks for no remarks.
+    const dialog = await screen.findByRole('alertdialog', { name: /approve vendor/i })
+    expect(within(dialog).queryByLabelText(/review remarks/i)).not.toBeInTheDocument()
     await confirmDecision(user)
 
     await waitFor(() => expect(api.find('PATCH', '/api/suppliers/7/status/')).toHaveLength(1))
@@ -147,7 +150,7 @@ describe('supplier verification', () => {
 
     // No remarks box beside the review: remarks belong to a decision.
     expect(within(review).queryByRole('textbox', { name: /review remarks/i })).not.toBeInTheDocument()
-    expect(within(review).getByText('Last remarks sent to the supplier')).toBeInTheDocument()
+    expect(within(review).getByText('Last remarks sent to the vendor')).toBeInTheDocument()
     expect(within(review).getByText('Upload a clearer permit.')).toBeInTheDocument()
 
     await user.click(within(review).getByRole('button', { name: /request additional documents/i }))
@@ -196,15 +199,15 @@ describe('supplier verification', () => {
     signIn(adminUser)
     const api = installApi(routes)
     const { user } = renderAt('/admin')
-    await user.click(screen.getAllByRole('button', { name: /^suppliers/i })[0])
+    await user.click(screen.getAllByRole('button', { name: /^vendors/i })[0])
 
     await screen.findByText('Acme Supplies, Inc.', { selector: '.supplier-name' })
     const menu = await openRowMenu(user, 'Acme Supplies, Inc.')
     await user.click(within(menu).getByRole('menuitem', { name: /^delete/i }))
     expect(api.find('DELETE', '/api/suppliers/7/')).toHaveLength(0)
-    const dialog = await screen.findByRole('alertdialog', { name: /delete supplier/i })
+    const dialog = await screen.findByRole('alertdialog', { name: /delete vendor/i })
     await user.type(within(dialog).getByRole('textbox'), 'Registered twice')
-    await user.click(within(dialog).getByRole('button', { name: /^delete supplier/i }))
+    await user.click(within(dialog).getByRole('button', { name: /^delete vendor/i }))
 
     await waitFor(() => expect(api.find('DELETE', '/api/suppliers/7/')).toHaveLength(1))
     expect(api.find('DELETE', '/api/suppliers/7/')[0].body).toEqual({ reason: 'Registered twice' })
@@ -229,7 +232,7 @@ describe('supplier verification', () => {
     expect(entries).toHaveLength(2)
     // The supplier's change set is one entry, flagged New.
     expect(entries[0]).toHaveClass('is-new')
-    expect(entries[0]).toHaveTextContent('acme (Supplier)')
+    expect(entries[0]).toHaveTextContent('acme (Vendor)')
     expect(entries[0]).toHaveTextContent(/contact person\s*rep\s*→?\s*changed to\s*new rep/i)
     expect(entries[0]).toHaveTextContent('Added: Janitorial')
     expect(entries[0]).toHaveTextContent(/approved.*pending review/i)

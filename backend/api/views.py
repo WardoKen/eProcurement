@@ -1257,9 +1257,9 @@ def get_roles(request):
 BUYER_PR_STAGE_DESCRIPTIONS = {
     'submitted': 'Your Purchase Request has been submitted and is queued for BAC review.',
     'under_review': 'Your Purchase Request is currently being reviewed by the BAC Secretariat.',
-    'supplier_matching': 'Your Purchase Request is being matched with eligible suppliers.',
-    'rfq_sent': 'A Request for Quotation has been issued to qualified suppliers.',
-    'supplier_response': 'A supplier response to the Request for Quotation has been received.',
+    'supplier_matching': 'Your Purchase Request is being matched with eligible vendors.',
+    'rfq_sent': 'A Request for Quotation has been issued to qualified vendors.',
+    'supplier_response': 'A vendor response to the Request for Quotation has been received.',
     'completed': 'Your Purchase Request has completed the current procurement workflow.',
     'rejected': 'Your Purchase Request was not approved by the BAC Secretariat.',
 }
@@ -1474,8 +1474,8 @@ _PR_STATUS_EMAIL_STAGE = {
 }
 
 _PR_STATUS_NEXT_STEP = {
-    PurchaseRequest.STATUS_IN_REVIEW: 'the BAC will group the line items by category and match them with eligible suppliers.',
-    PurchaseRequest.STATUS_MATCHED: 'the BAC will send Requests for Quotation (RFQs) to the matched suppliers.',
+    PurchaseRequest.STATUS_IN_REVIEW: 'the BAC will group the line items by category and match them with eligible vendors.',
+    PurchaseRequest.STATUS_MATCHED: 'the BAC will send Requests for Quotation (RFQs) to the matched vendors.',
 }
 
 
@@ -1990,7 +1990,7 @@ def pr_change_history(request, pr_id: int):
     })
 
 
-PR_HAS_SENT_RFQS_MESSAGE = "This PR already has RFQs sent to suppliers and can't be deleted."
+PR_HAS_SENT_RFQS_MESSAGE = "This PR already has RFQs sent to vendors and can't be deleted."
 
 
 def _pr_delete_blocker(pr):
@@ -2001,7 +2001,7 @@ def _pr_delete_blocker(pr):
     if RFQ.objects.filter(purchase_request=pr, sent_at__isnull=False).exists():
         return PR_HAS_SENT_RFQS_MESSAGE
     if Quotation.objects.filter(purchase_request=pr).exclude(status=Quotation.STATUS_DRAFT).exists():
-        return "This PR already has quotations from suppliers and can't be deleted."
+        return "This PR already has quotations from vendors and can't be deleted."
     return ''
 
 
@@ -3158,7 +3158,7 @@ def _role_label(user=None, role=''):
 
 @require_GET
 @require_auth(role='admin')
-@_logs_export('Supplier report (CSV)')
+@_logs_export('Vendor report (CSV)')
 def admin_export_suppliers(request):
     """Stream a CSV of suppliers, filtered like the Supplier Registrations table."""
     queryset = (
@@ -3189,7 +3189,7 @@ def admin_export_suppliers(request):
         'ID', 'Company Name', 'Business Type', 'TIN', 'Contact Person', 'Contact Phone',
         'Email', 'Status', 'Categories', 'Business Address', 'Created At',
     ]
-    return _csv_stream_response('suppliers.csv', header, rows())
+    return _csv_stream_response('vendors.csv', header, rows())
 
 
 def _edited_fields_notice(pr):
@@ -3389,7 +3389,7 @@ def admin_export_pr_audit_trail(request):
 
 @require_GET
 @require_auth(role='admin')
-@_logs_export('Supplier change log (CSV)')
+@_logs_export('Vendor change log (CSV)')
 def admin_export_supplier_change_log(request):
     """Stream the change log of the suppliers the table shows (same filters as
     the supplier export): profile edits, category changes, document
@@ -3423,7 +3423,7 @@ def admin_export_supplier_change_log(request):
                 _role_label(role=log.changed_by_role),
             ]
 
-    header = ['When', 'Supplier', 'Event', 'Field', 'Old Value', 'New Value', 'Note', 'By', 'Role']
+    header = ['When', 'Vendor', 'Event', 'Field', 'Old Value', 'New Value', 'Note', 'By', 'Role']
     return _csv_stream_response('supplier_change_log.csv', header, rows())
 
 
@@ -3487,7 +3487,7 @@ def supplier_register(request):
 
     errors = validate_supplier_payload(payload, files=files, categories=list(Category.objects.filter(is_active=True).values_list('name', flat=True)))
     if invalid_category_ids:
-        errors.append('One or more selected supplier categories are invalid or inactive.')
+        errors.append('One or more selected vendor categories are invalid or inactive.')
     document_details, document_errors, detail_messages = _read_registration_details(request, business_document_key, files)
     errors.extend(detail_messages)
     if errors:
@@ -3496,7 +3496,7 @@ def supplier_register(request):
 
     normalized_email = payload['email'].strip().lower()
     if Supplier.all_objects.filter(email__iexact=normalized_email).exists():
-        return JsonResponse({'success': False, 'message': 'A supplier with this email address is already registered.'}, status=409)
+        return JsonResponse({'success': False, 'message': 'A vendor with this email address is already registered.'}, status=409)
 
     categories = [sanitize_text(item) for item in payload.get('categories', []) if sanitize_text(item)]
     selected_category_names = []
@@ -3598,7 +3598,7 @@ def supplier_register(request):
     except IntegrityError:
         return JsonResponse({'success': False, 'message': 'This username is already taken. Please choose another.'}, status=409)
     except Exception as exc:
-        return JsonResponse({'success': False, 'message': 'Failed to save supplier registration.', 'error': str(exc)}, status=500)
+        return JsonResponse({'success': False, 'message': 'Failed to save vendor registration.', 'error': str(exc)}, status=500)
 
     bac_emails.new_supplier(
         supplier,
@@ -3606,7 +3606,7 @@ def supplier_register(request):
         document_count=supplier.documents.count(),
     )
 
-    return JsonResponse({'success': True, 'id': supplier.id, 'message': 'Supplier registration submitted successfully. It is now pending review.'}, status=201)
+    return JsonResponse({'success': True, 'id': supplier.id, 'message': 'Vendor registration submitted successfully. It is now pending review.'}, status=201)
 
 
 # ── Suppliers added by the BAC (encoded or imported) and their invitations ──
@@ -3745,13 +3745,13 @@ def admin_supplier_resend_invitation(request, supplier_id: int):
     their account yet. The previous link stops working."""
     supplier = Supplier.objects.filter(id=supplier_id).first()
     if supplier is None:
-        return json_error('Supplier not found', 404)
+        return json_error('Vendor not found', 404)
     if supplier.login_accounts.exists():
         return json_error(f'{supplier.company_name} already has an eProcure account.', 409)
     if not supplier.invitations.exists():
         return json_error(f'{supplier.company_name} registered on their own; there is no invitation to resend.', 409)
     if not supplier.email:
-        return json_error('This supplier has no email address to send the invitation to.', 400)
+        return json_error('This vendor has no email address to send the invitation to.', 400)
 
     sent = supplier_onboarding.invite(supplier, request.auth_user, resend=True, request=request)
     invitation = supplier_onboarding.latest_invitations([supplier.id]).get(supplier.id)
@@ -3836,7 +3836,7 @@ def supplier_invitation_accept(request, token):
 
     return JsonResponse({
         'success': True, 'username': user.username,
-        'message': 'Your supplier account is ready. Sign in to complete your profile and upload your documents.',
+        'message': 'Your vendor account is ready. Sign in to complete your profile and upload your documents.',
     })
 
 
@@ -3851,12 +3851,12 @@ def _send_supplier_approved_email(supplier) -> bool:
     login_link = f"{settings.FRONTEND_ORIGIN}/login"
     contact = supplier.contact_person or supplier.company_name
     email = EmailMessage(
-        subject='Your eProcure supplier registration has been approved',
+        subject='Your eProcure vendor registration has been approved',
         body='\n'.join([
             f'Good day, {contact}.',
             '',
-            f'The BAC Secretariat has reviewed and approved the supplier registration of {supplier.company_name}.',
-            'You can now sign in to the eProcure supplier portal to receive Requests for Quotation (RFQs) '
+            f'The BAC Secretariat has reviewed and approved the vendor registration of {supplier.company_name}.',
+            'You can now sign in to the eProcure vendor portal to receive Requests for Quotation (RFQs) '
             'matched to your registered categories and submit your quotations.',
             '',
             f'Sign in here: {login_link}',
@@ -3872,7 +3872,7 @@ def _send_supplier_approved_email(supplier) -> bool:
     try:
         return send_with_retry(email)
     except Exception:
-        logger.exception('Failed to send approval email to supplier %s', supplier.id)
+        logger.exception('Failed to send approval email to vendor %s', supplier.id)
         return False
 
 
@@ -3888,12 +3888,12 @@ def supplier_update_status(request, supplier_id: int):
     status = str(payload.get('status') or '').strip()
     allowed_statuses = {'Pending Review', 'Under Review', 'For Compliance', 'Approved', 'Rejected'}
     if status not in allowed_statuses:
-        return json_error('Invalid supplier status', 400)
+        return json_error('Invalid vendor status', 400)
 
     try:
         supplier = Supplier.objects.get(id=supplier_id)
     except Supplier.DoesNotExist:
-        return json_error('Supplier not found', 404)
+        return json_error('Vendor not found', 404)
 
     remarks = str(payload.get('remarks') or '').strip()
     if status in {'Rejected', 'For Compliance'} and not remarks:
@@ -3979,8 +3979,8 @@ def supplier_update_status(request, supplier_id: int):
         Notification.objects.create(
             supplier=supplier,
             notification_type=Notification.TYPE_PROFILE_APPROVED,
-            title='Supplier Profile Approved',
-            message='Your supplier profile has been approved by the BAC admin.',
+            title='Vendor Profile Approved',
+            message='Your vendor profile has been approved by the BAC admin.',
         )
         approval_email_sent = _send_supplier_approved_email(supplier)
 
@@ -4085,8 +4085,8 @@ def _registration_decision_problem(supplier, status, payload):
 
 
 SUPPLIER_HAS_OPEN_RFQS_MESSAGE = (
-    'This supplier still has RFQs awaiting their response, so it cannot be deleted. '
-    'Deactivate the supplier instead.'
+    'This vendor still has RFQs awaiting their response, so it cannot be deleted. '
+    'Deactivate the vendor instead.'
 )
 
 
@@ -4103,7 +4103,7 @@ def supplier_delete(request, supplier_id: int):
     with transaction.atomic():
         supplier = Supplier.objects.select_for_update().filter(id=supplier_id).first()
         if supplier is None:
-            return json_error('Supplier not found', 404)
+            return json_error('Vendor not found', 404)
         if RFQ.objects.filter(supplier=supplier, status=RFQ.STATUS_SENT).exists():
             return JsonResponse({'success': False, 'blocked': True, 'message': SUPPLIER_HAS_OPEN_RFQS_MESSAGE}, status=409)
         deleted_at = timezone.now()
@@ -4126,7 +4126,7 @@ def supplier_restore(request, supplier_id: int):
     with transaction.atomic():
         supplier = Supplier.all_objects.select_for_update().filter(id=supplier_id, is_deleted=True).first()
         if supplier is None:
-            return json_error('Deleted supplier not found', 404)
+            return json_error('Deleted vendor not found', 404)
         drafts = list(RFQ.all_objects.filter(supplier=supplier, is_deleted=True, deleted_at=supplier.deleted_at))
         previous = {'deleted_at': supplier.deleted_at, 'deleted_by': getattr(supplier.deleted_by, 'username', ''),
                     'delete_reason': supplier.delete_reason}
@@ -4153,9 +4153,9 @@ def supplier_deactivate(request, supplier_id: int):
     with transaction.atomic():
         supplier = Supplier.objects.select_for_update().filter(id=supplier_id).first()
         if supplier is None:
-            return json_error('Supplier not found', 404)
+            return json_error('Vendor not found', 404)
         if not supplier.is_active:
-            return json_error('This supplier is already deactivated.', 409)
+            return json_error('This vendor is already deactivated.', 409)
         supplier.is_active = False
         supplier.deactivated_at = timezone.now()
         supplier.deactivated_by = request.auth_user
@@ -4176,9 +4176,9 @@ def supplier_reactivate(request, supplier_id: int):
     with transaction.atomic():
         supplier = Supplier.objects.select_for_update().filter(id=supplier_id).first()
         if supplier is None:
-            return json_error('Supplier not found', 404)
+            return json_error('Vendor not found', 404)
         if supplier.is_active:
-            return json_error('This supplier is already active.', 409)
+            return json_error('This vendor is already active.', 409)
         supplier.is_active = True
         supplier.deactivated_at = None
         supplier.deactivated_by = None
@@ -4198,7 +4198,7 @@ def supplier_matching_opportunities(request, supplier_id):
     try:
         supplier = Supplier.objects.get(id=supplier_id)
     except Supplier.DoesNotExist:
-        return JsonResponse({'error': 'Supplier not found'}, status=404)
+        return JsonResponse({'error': 'Vendor not found'}, status=404)
 
     if supplier.status != 'Approved' or not supplier.is_active:
         return JsonResponse({'opportunities': []})
@@ -4265,7 +4265,7 @@ def supplier_dashboard_summary(request, supplier_id):
     try:
         supplier = Supplier.objects.get(id=supplier_id)
     except Supplier.DoesNotExist:
-        return JsonResponse({'error': 'Supplier not found'}, status=404)
+        return JsonResponse({'error': 'Vendor not found'}, status=404)
 
     supplier_category_ids = set(
         SupplierCategory.objects.filter(supplier=supplier, category__is_active=True).values_list('category_id', flat=True)
@@ -4357,7 +4357,7 @@ def supplier_quotations(request, supplier_id):
     try:
         supplier = Supplier.objects.get(id=supplier_id)
     except Supplier.DoesNotExist:
-        return JsonResponse({'error': 'Supplier not found'}, status=404)
+        return JsonResponse({'error': 'Vendor not found'}, status=404)
 
     if request.method == 'GET':
         quotations = Quotation.objects.filter(supplier=supplier).select_related('purchase_request')
@@ -4477,7 +4477,7 @@ def supplier_notifications(request, supplier_id):
     try:
         supplier = Supplier.objects.get(id=supplier_id)
     except Supplier.DoesNotExist:
-        return JsonResponse({'error': 'Supplier not found'}, status=404)
+        return JsonResponse({'error': 'Vendor not found'}, status=404)
 
     notifications = Notification.objects.filter(supplier=supplier)[:50]
     notification_list = []
@@ -4549,11 +4549,11 @@ def supplier_profile(request, supplier_id):
     (Supplier Management review) but not edit it.
     """
     if request.method == 'PATCH' and request.auth_role != 'supplier':
-        return JsonResponse({'error': 'Only the supplier can edit this profile.'}, status=403)
+        return JsonResponse({'error': 'Only the vendor can edit this profile.'}, status=403)
     try:
         supplier = Supplier.objects.get(id=supplier_id)
     except Supplier.DoesNotExist:
-        return JsonResponse({'error': 'Supplier not found'}, status=404)
+        return JsonResponse({'error': 'Vendor not found'}, status=404)
 
     if request.method == 'GET':
         on_date = eligibility.today()
@@ -4764,7 +4764,7 @@ def supplier_resubmit_document(request, supplier_id):
     try:
         supplier = Supplier.objects.get(id=supplier_id)
     except Supplier.DoesNotExist:
-        return JsonResponse({'error': 'Supplier not found'}, status=404)
+        return JsonResponse({'error': 'Vendor not found'}, status=404)
 
     document_type = str(request.POST.get('doc_type') or '').strip()
     uploaded = request.FILES.get('file')
@@ -5209,7 +5209,7 @@ def pr_supplier_match(request, pr_id):
             'item_match_source': group_match['source'],
             # Approved suppliers of the category left out, with the reason.
             'excluded_suppliers': sorted(excluded_by_group[name], key=lambda row: row['company_name'].lower()),
-            'eligibility_rule': 'Approved supplier with every required document verified and not expired',
+            'eligibility_rule': 'Approved vendor with every required document verified and not expired',
         })
 
     return JsonResponse({
@@ -5263,7 +5263,7 @@ def pr_unmatched_list(request):
 # values (draft / sent / quotation_received / completed) - no parallel system.
 RFQ_STATUS_LABELS = {
     RFQ.STATUS_DRAFT: 'Draft',
-    RFQ.STATUS_SENT: 'Awaiting Supplier Response',
+    RFQ.STATUS_SENT: 'Awaiting Vendor Response',
     RFQ.STATUS_QUOTATION_RECEIVED: 'Response Submitted',
     RFQ.STATUS_COMPLETED: 'Completed',
 }
@@ -5587,15 +5587,15 @@ def admin_rfq(request, pr_id):
     try:
         supplier = Supplier.objects.get(id=supplier_id)
     except (Supplier.DoesNotExist, TypeError, ValueError):
-        return json_error('Supplier not found', 404)
+        return json_error('Vendor not found', 404)
 
     # Mandatory supplier restriction - enforced for BOTH the normal path and a
     # manual BAC selection. Manual selection only ever bypasses the CATEGORY
     # match requirement, never the approval/active-status rule.
     if not supplier.is_active:
-        return json_error('This supplier is deactivated and cannot receive RFQs.', 400)
+        return json_error('This vendor is deactivated and cannot receive RFQs.', 400)
     if supplier.status != 'Approved':
-        return json_error('Supplier is not eligible because the supplier is not approved.', 400)
+        return json_error('Vendor is not eligible because the vendor is not approved.', 400)
 
     # A manual BAC selection is a deliberate override recorded for audit. The
     # whole endpoint is admin-only (see decorator), so no separate check is
@@ -5630,15 +5630,15 @@ def admin_rfq(request, pr_id):
             eligible = bool(pr_names & supplier_category_names)
         if not eligible:
             return json_error(
-                'Supplier is not eligible for this procurement category - it is not category-matched. '
-                'Use a manual BAC selection to proceed with a supplier outside the category.',
+                'Vendor is not eligible for this procurement category - it is not category-matched. '
+                'Use a manual BAC selection to proceed with a vendor outside the category.',
                 400,
             )
 
     rfq_id = payload.get('rfq_id')
     rfq = RFQ.objects.filter(id=rfq_id, purchase_request=pr).first() if rfq_id else None
     if rfq and rfq.supplier_id != supplier.id:
-        return json_error('RFQ does not belong to the selected supplier.', 400)
+        return json_error('RFQ does not belong to the selected vendor.', 400)
     if rfq and rfq.category_id and group_category is not None and rfq.category_id != group_category.id:
         return json_error('RFQ belongs to a different procurement category group.', 400)
 
@@ -5652,7 +5652,7 @@ def admin_rfq(request, pr_id):
         )
         if existing_for_group and existing_for_group.status != RFQ.STATUS_DRAFT:
             return json_error(
-                'An RFQ for this supplier and procurement category has already been issued for this Purchase Request.',
+                'An RFQ for this vendor and procurement category has already been issued for this Purchase Request.',
                 409,
             )
         rfq = existing_for_group
@@ -5767,7 +5767,7 @@ def admin_rfq(request, pr_id):
 
     if should_send:
         if not supplier.email or '@' not in supplier.email:
-            return json_error("RFQ could not be sent. Please verify the supplier's email address and email configuration.", 400)
+            return json_error("RFQ could not be sent. Please verify the vendor's email address and email configuration.", 400)
 
         # Written from the RFQ's own details now that its number exists, and
         # kept on the RFQ as the record of what the supplier received.
@@ -5785,8 +5785,8 @@ def admin_rfq(request, pr_id):
         try:
             send_with_retry(email)
         except Exception:
-            logger.exception('Failed to send RFQ %s to supplier', rfq.rfq_no or rfq.id)
-            return json_error("RFQ could not be sent. Please verify the supplier's email address and email configuration.", 502)
+            logger.exception('Failed to send RFQ %s to vendor', rfq.rfq_no or rfq.id)
+            return json_error("RFQ could not be sent. Please verify the vendor's email address and email configuration.", 502)
 
         rfq.status = RFQ.STATUS_SENT
         rfq.sent_at = timezone.now()
@@ -5833,7 +5833,7 @@ def _rfq_audit_values(rfq):
 
 def _rfq_delete_blocker(rfq):
     if rfq.status != RFQ.STATUS_DRAFT or rfq.sent_at or rfq.rfq_no:
-        return 'Only draft RFQs can be deleted. This RFQ was already sent to the supplier.'
+        return 'Only draft RFQs can be deleted. This RFQ was already sent to the vendor.'
     return ''
 
 
@@ -5873,7 +5873,7 @@ def rfq_restore(request, rfq_id):
         if rfq.purchase_request.is_deleted:
             return json_error('Restore its Purchase Request first; this RFQ comes back with it.', 409)
         if rfq.supplier_id and rfq.supplier.is_deleted:
-            return json_error('Restore its supplier first; this RFQ comes back with it.', 409)
+            return json_error('Restore its vendor first; this RFQ comes back with it.', 409)
         previous = {'deleted_at': rfq.deleted_at, 'deleted_by': getattr(rfq.deleted_by, 'username', ''),
                     'delete_reason': rfq.delete_reason}
         rfq.restore()
@@ -5979,9 +5979,9 @@ def manual_rfq_create(request, pr_id):
 
     manual_name = normalize_text(payload.get('manual_supplier_name') or payload.get('supplier_name') or '')
     if not manual_name:
-        return json_error('Enter the supplier / company name.', 400)
+        return json_error('Enter the vendor / company name.', 400)
     if len(manual_name) > 255:
-        return json_error('Supplier / company name is too long.', 400)
+        return json_error('Vendor / company name is too long.', 400)
 
     # The manual RFQ serves one procurement category group, exactly like a
     # registered-supplier RFQ, and contains only that group's items.
@@ -6152,7 +6152,7 @@ def manual_rfq_completed(request, rfq_id):
         # A replaced file stays in storage; the audit entry names both.
         audit.record(request, AuditLog.ACTION_SUBMITTED, rfq, changes={
             **audit.diff(before, {'status': rfq.status, 'submitted_pdf': rfq.submitted_pdf}),
-            'uploaded_by': 'BAC, for a manual supplier', 'replacement': is_replacement,
+            'uploaded_by': 'BAC, for a manual vendor', 'replacement': is_replacement,
         })
     return JsonResponse({'success': True, 'replaced': is_replacement, **_rfq_payload(rfq, request)})
 
@@ -6163,7 +6163,7 @@ def supplier_rfqs(request, supplier_id):
     try:
         supplier = Supplier.objects.get(id=supplier_id)
     except Supplier.DoesNotExist:
-        return json_error('Supplier not found', 404)
+        return json_error('Vendor not found', 404)
     # Never an RFQ of a deleted PR (its drafts are hidden with it anyway).
     rfqs = (
         RFQ.objects.filter(supplier=supplier, purchase_request__is_deleted=False)
@@ -6188,14 +6188,14 @@ def supplier_rfq_response(request, supplier_id, rfq_id):
     try:
         supplier = Supplier.objects.get(id=supplier_id)
     except Supplier.DoesNotExist:
-        return json_error('Supplier not found', 404)
+        return json_error('Vendor not found', 404)
 
     # Authorisation: the RFQ must belong to this supplier.
     rfq = RFQ.objects.filter(
         id=rfq_id, supplier=supplier, purchase_request__is_deleted=False,
     ).select_related('purchase_request').first()
     if not rfq:
-        return json_error('RFQ not found for this supplier.', 404)
+        return json_error('RFQ not found for this vendor.', 404)
 
     if rfq.status not in RFQ_RESPONSE_OPEN_STATUSES:
         return json_error('This RFQ is no longer open for a response.', 409)
@@ -6395,8 +6395,8 @@ def admin_export_rfqs(request):
             ]
 
     header = [
-        'RFQ No.', 'PR No.', 'Office/Section', 'Category', 'Supplier', 'Delivery',
-        'Supplier Selection', 'Mode of Procurement', 'ABC', 'Quotation Basis', 'Status',
+        'RFQ No.', 'PR No.', 'Office/Section', 'Category', 'Vendor', 'Delivery',
+        'Vendor Selection', 'Mode of Procurement', 'ABC', 'Quotation Basis', 'Status',
         'Sent At', 'Response Submitted At', 'Response Document', 'Quoted Amount',
         'Delivery (Days)', 'Warranty (Months)', 'Quotation Status', 'Possible Splitting',
         'Splitting Justified By',

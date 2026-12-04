@@ -179,7 +179,7 @@ export function SupplierTabs({ counts, active, onSelect }) {
   }
   const selected = SUPPLIER_TABS.some(([key]) => key === active) ? active : null
   return (
-    <div className="supplier-quick-tabs" role="tablist" aria-label="Supplier views">
+    <div className="supplier-quick-tabs" role="tablist" aria-label="Vendor views">
       {SUPPLIER_TABS.map(([key, label], index) => (
         <button
           key={key}
@@ -204,7 +204,7 @@ export function SupplierTabs({ counts, active, onSelect }) {
 // Clicking a card shows those suppliers; clicking it again goes back to Needs attention.
 export function SupplierSummaryCards({ counts, active, onSelect }) {
   return (
-    <ul className="supplier-summary-cards" aria-label="Supplier summary">
+    <ul className="supplier-summary-cards" aria-label="Vendor summary">
       {SUPPLIER_SUMMARY_CARDS.map(([key, label]) => {
         const count = counts[key] ?? 0
         return (

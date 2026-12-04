@@ -1408,7 +1408,7 @@ tr.is-added-item > td { background: var(--jade-wash); }
 .doc-check-field strong { overflow-wrap: anywhere; }
 .doc-check-buttons { display: flex; flex-wrap: wrap; gap: var(--s-1); }
 .doc-check-btn { display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--rule); background: var(--surface); color: var(--ink-2); }
-.doc-check-btn.match.selected { background: var(--jade); border-color: var(--jade); color: var(--on-jade); }
+.doc-check-matched { display: inline-flex; align-items: center; gap: 4px; color: var(--jade); font-size: 13px; font-weight: 600; }
 .doc-check-btn.mismatch.selected { background: var(--danger); border-color: var(--danger); color: #fff; }
 .doc-check-note input { width: 100%; font-size: 13px; }
 .doc-check-correct { display: grid; gap: 4px; padding-top: var(--s-2); border-top: 1px solid var(--rule); }

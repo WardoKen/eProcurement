@@ -318,7 +318,7 @@ def _validated(raw, items, profiles_by_id):
             level = 'none'
         if level != 'none' and not _supports(evidence, profiles_by_id[supplier_id]):
             # Evidence the supplier never wrote: treat the match as invented.
-            level, reason = 'none', 'No supporting text found in the supplier\'s data.'
+            level, reason = 'none', 'No supporting text found in the vendor\'s data.'
         if level == 'none':
             evidence = ''
         matches[supplier_id][item_id] = {'level': level, 'evidence': evidence, 'reason': reason}
@@ -328,7 +328,7 @@ def _validated(raw, items, profiles_by_id):
 def _fill_missing(matches, item_ids):
     for per_item in matches.values():
         for item_id in item_ids:
-            per_item.setdefault(item_id, {'level': 'none', 'evidence': '', 'reason': 'No supporting text found in the supplier\'s data.'})
+            per_item.setdefault(item_id, {'level': 'none', 'evidence': '', 'reason': 'No supporting text found in the vendor\'s data.'})
     return matches
 
 
@@ -364,7 +364,7 @@ def keyword_matches(items, profiles_by_id):
                 if best is None or rank > best[0]:
                     best = (rank, text, sorted(all_hits))
             if best is None:
-                per_item[item_id] = {'level': 'none', 'evidence': '', 'reason': 'No shared words with the supplier\'s products.'}
+                per_item[item_id] = {'level': 'none', 'evidence': '', 'reason': 'No shared words with the vendor\'s products.'}
             else:
                 (strength, _), text, shared = best
                 per_item[item_id] = {

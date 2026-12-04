@@ -115,7 +115,7 @@ def _set(document, details, *, status='Verified', checked=True, now=''):
 
 
 class Command(BaseCommand):
-    help = 'Give the demo suppliers realistic verified documents and a few attention states (idempotent).'
+    help = 'Give the demo vendors realistic verified documents and a few attention states (idempotent).'
 
     def add_arguments(self, parser):
         parser.add_argument('--dry-run', action='store_true', help='Report what would change; change nothing.')
@@ -123,7 +123,7 @@ class Command(BaseCommand):
     def handle(self, *args, **options):
         suppliers = list(demo_suppliers())
         if not suppliers:
-            self.stdout.write('No demo suppliers found (email ending in @demo-vendors.test and name ending in "(Demo)"). Nothing to do.')
+            self.stdout.write('No demo vendors found (email ending in @demo-vendors.test and name ending in "(Demo)"). Nothing to do.')
             return
         needed = sum(count for _, count in STATES)
         picks, cursor = {}, 0
@@ -131,9 +131,9 @@ class Command(BaseCommand):
             picks[state] = suppliers[cursor:cursor + count]
             cursor += count
         if len(suppliers) < needed:
-            self.stdout.write(self.style.WARNING(f'Only {len(suppliers)} demo suppliers; some states get none.'))
+            self.stdout.write(self.style.WARNING(f'Only {len(suppliers)} demo vendors; some states get none.'))
 
-        self.stdout.write(f'{len(suppliers)} demo suppliers: documents verified with details, valid 4 months to 2 years.')
+        self.stdout.write(f'{len(suppliers)} demo vendors: documents verified with details, valid 4 months to 2 years.')
         for state, chosen in picks.items():
             for supplier in chosen:
                 self.stdout.write(f'  {state.replace("_", " ")}: #{supplier.id} {supplier.company_name}')
@@ -148,8 +148,8 @@ class Command(BaseCommand):
             updated = self._products(suppliers)
         for company_name, category in added:
             self.stdout.write(f'  registered {company_name} under {category}')
-        self.stdout.write(f'Products/services set for {updated} demo supplier(s).')
-        self.stdout.write(self.style.SUCCESS('Demo suppliers ready. Safe to run again.'))
+        self.stdout.write(f'Products/services set for {updated} demo vendor(s).')
+        self.stdout.write(self.style.SUCCESS('Demo vendors ready. Safe to run again.'))
 
     def _extra_registrations(self, suppliers):
         """EXTRA_REGISTRATIONS, added once (only for demo suppliers and categories that exist)."""
@@ -288,7 +288,7 @@ class Command(BaseCommand):
             SupplierChangeLog.objects.create(
                 supplier=supplier, event_type=SupplierChangeLog.EVENT_FIELD_EDIT, field_name='contact_phone',
                 old_value=old_phone, new_value=new_phone, changed_by_role='supplier',
-                changed_by_username='demo supplier', changed_at=timezone.now() - timedelta(hours=index + 1),
+                changed_by_username='demo vendor', changed_at=timezone.now() - timedelta(hours=index + 1),
             )
 
         # A permit recorded without its validity date.

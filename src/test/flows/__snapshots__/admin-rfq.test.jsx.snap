@@ -1,6 +1,6 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`supplier matching and RFQ distribution > saves, then sends, an RFQ to a category-matched supplier > save body 1`] = `
+exports[`vendor matching and RFQ distribution > saves, then sends, an RFQ to a category-matched vendor > save body 1`] = `
 {
   "additional_notes": "",
   "category": "IT Equipment",
@@ -14,7 +14,7 @@ exports[`supplier matching and RFQ distribution > saves, then sends, an RFQ to a
 }
 `;
 
-exports[`supplier matching and RFQ distribution > saves, then sends, an RFQ to a category-matched supplier > send body 1`] = `
+exports[`vendor matching and RFQ distribution > saves, then sends, an RFQ to a category-matched vendor > send body 1`] = `
 {
   "additional_notes": "",
   "category": "IT Equipment",

@@ -5,10 +5,10 @@ import { apiFetch } from '../lib/apiClient'
 // an email address receives them.
 const BAC_ALERTS = [
   ['notify_new_pr', 'New Purchase Request submitted', 'An End User submits a PR for review.'],
-  ['notify_new_supplier', 'New supplier registration', 'A supplier registers and is waiting for approval.'],
-  ['notify_supplier_changes', 'Supplier profile changes', "A supplier's own changes send their account back to review."],
-  ['notify_quotation_submitted', 'Quotation submitted', 'A supplier submits a quotation online.'],
-  ['notify_completed_rfq', 'Completed RFQ uploaded', 'A supplier uploads or replaces a completed, signed RFQ.'],
+  ['notify_new_supplier', 'New vendor registration', 'A vendor registers and is waiting for approval.'],
+  ['notify_supplier_changes', 'Vendor profile changes', "A vendor's own changes send their account back to review."],
+  ['notify_quotation_submitted', 'Quotation submitted', 'A vendor submits a quotation online.'],
+  ['notify_completed_rfq', 'Completed RFQ uploaded', 'A vendor uploads or replaces a completed, signed RFQ.'],
 ]
 
 export default function BacNotificationSettings({ apiBaseUrl }) {

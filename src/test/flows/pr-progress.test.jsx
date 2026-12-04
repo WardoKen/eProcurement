@@ -7,14 +7,14 @@ import { adminUser, buyerUser, numberedPr, prDetails, supplierMatch } from '../f
 
 const group = (category, status, extra = {}) => ({
   category, categorized: true, item_count: 2, status,
-  status_label: { supplier_matching: 'Supplier Matching', rfq_sent: 'RFQ Sent', supplier_response: 'Supplier Response' }[status],
+  status_label: { supplier_matching: 'Vendor Matching', rfq_sent: 'RFQ Sent', supplier_response: 'Vendor Response' }[status],
   step_dates: {}, rfqs_issued: 0, rfqs_sent: 0, responses_received: 0, ...extra,
 })
 
 // Two categories: RFQs sent for one, the other still in Supplier Matching.
 const twoCategoryProgress = {
   overall_status: 'supplier_matching',
-  overall_label: 'Supplier Matching · RFQ sent for 1 of 2 categories',
+  overall_label: 'Vendor Matching · RFQ sent for 1 of 2 categories',
   qualifier: 'RFQ sent for 1 of 2 categories',
   step_dates: { submitted: '2026-12-01T08:00:00Z', under_review: '2026-12-01T09:00:00Z', supplier_matching: null },
   step_reach: { under_review: 2, supplier_matching: 2, rfq_sent: 1, supplier_response: 0, completed: 0 },
@@ -27,7 +27,7 @@ const twoCategoryProgress = {
 
 const twoCategoryPr = {
   ...numberedPr, status: 'matched', category: 'IT Equipment, Office Supplies', office_section: 'ICT Office',
-  display_stage: 'supplier_matching', display_status: 'Supplier Matching', progress: twoCategoryProgress,
+  display_stage: 'supplier_matching', display_status: 'Vendor Matching', progress: twoCategoryProgress,
 }
 
 const singleCategoryPr = {
@@ -57,12 +57,12 @@ describe('end user live status by category', () => {
     await screen.findAllByText('2026-11-001')
     const record = card('2026-11-001')
 
-    expect(within(record).getAllByText('Supplier Matching · RFQ sent for 1 of 2 categories').length).toBeGreaterThan(0)
+    expect(within(record).getAllByText('Vendor Matching · RFQ sent for 1 of 2 categories').length).toBeGreaterThan(0)
     expect(step(record, 'RFQ Sent')).toHaveTextContent('1 of 2 categories')
-    expect(step(record, 'Supplier Response')).not.toHaveTextContent('of 2 categories')
+    expect(step(record, 'Vendor Response')).not.toHaveTextContent('of 2 categories')
     // Reached steps show their date, or say none was recorded; later steps show nothing.
     expect(step(record, 'Under BAC Review')).toHaveTextContent('December 1, 2026')
-    expect(step(record, 'Supplier Matching')).toHaveTextContent('Date not recorded')
+    expect(step(record, 'Vendor Matching')).toHaveTextContent('Date not recorded')
     expect(step(record, 'RFQ Sent')).not.toHaveTextContent(/Date not recorded|2026/)
 
     const rows = within(within(record).getByRole('region', { name: 'Progress by category' })).getAllByRole('listitem')
@@ -73,9 +73,9 @@ describe('end user live status by category', () => {
     expect(rows[0]).toHaveTextContent('0 responses')
     expect(rows[1]).toHaveTextContent('Office Supplies')
     expect(rows[1]).toHaveTextContent('1 item')
-    expect(rows[1]).toHaveTextContent('Supplier Matching')
+    expect(rows[1]).toHaveTextContent('Vendor Matching')
     // The End User never gets a link into the BAC's matching.
-    expect(within(record).queryByRole('button', { name: /open supplier matching/i })).not.toBeInTheDocument()
+    expect(within(record).queryByRole('button', { name: /open vendor matching/i })).not.toBeInTheDocument()
   })
 
   it('a single-category PR looks as before: no qualifier and no category section', async () => {
@@ -124,13 +124,13 @@ describe('BAC purchase request list by category', () => {
     await user.click(screen.getAllByRole('button', { name: /^purchase requests/i })[0])
     const table = await screen.findByRole('table', { name: /numbered purchase requests/i })
 
-    expect(within(table).getByText('Supplier Matching · RFQ sent for 1 of 2 categories')).toBeInTheDocument()
+    expect(within(table).getByText('Vendor Matching · RFQ sent for 1 of 2 categories')).toBeInTheDocument()
     await user.click(within(table).getByRole('button', { name: /show progress of 2026-11-001/i }))
     const progress = within(table).getByRole('region', { name: 'Progress by category' })
     expect(within(progress).getAllByRole('listitem')).toHaveLength(2)
 
-    await user.click(within(progress).getByRole('button', { name: 'Open supplier matching for IT Equipment' }))
-    expect(await screen.findByRole('heading', { level: 1, name: /supplier matching/i })).toBeInTheDocument()
+    await user.click(within(progress).getByRole('button', { name: 'Open vendor matching for IT Equipment' }))
+    expect(await screen.findByRole('heading', { level: 1, name: /vendor matching/i })).toBeInTheDocument()
     // The chosen category's group starts open.
     expect(await screen.findByRole('button', { name: /it equipment/i, expanded: true })).toBeInTheDocument()
   })

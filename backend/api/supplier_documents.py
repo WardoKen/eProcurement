@@ -129,6 +129,10 @@ def read_review(document, raw, today):
         if key not in allowed or not isinstance(check, dict):
             continue
         result = str(check.get('result') or '').strip().lower()
+        if not result:
+            # The BAC took back a "Doesn't match": the field is unchecked again.
+            checks[key] = None
+            continue
         if result not in CHECK_RESULTS:
             continue
         note = str(check.get('note') or '').strip()
@@ -149,6 +153,9 @@ def merged_checks(document, review, actor_name, now):
     who checked them and when."""
     merged = dict(document.field_checks or {})
     for key, check in review['field_checks'].items():
+        if check is None:
+            merged.pop(key, None)
+            continue
         previous = merged.get(key) or {}
         if previous.get('result') == check['result'] and previous.get('note', '') == check['note']:
             continue

@@ -82,8 +82,9 @@ export function DeclaredDetails({ spec, document }) {
   )
 }
 
-// Right-hand side of the side-by-side check: each declared field with Match /
-// Doesn't match and a note, the system flags, and the validity correction.
+// Right-hand side of the side-by-side check: each declared field with a
+// Doesn't match toggle and a note, the system flags, and the validity
+// correction. Verifying the document marks every unflagged field as matching.
 export function DocumentCheckPanel({ spec, document, draft, onDraftChange, onOpenSupplier }) {
   const checks = effectiveChecks(document, draft)
   const fields = checkedFields(spec, document)
@@ -139,12 +140,13 @@ export function DocumentCheckPanel({ spec, document, draft, onDraftChange, onOpe
                   <strong>{formatValue(field, document.details[field.key])}</strong>
                 </div>
                 <div className="doc-check-buttons" role="group" aria-label={`${field.label}: compare with the document`}>
-                  <button type="button" className={`btn-sm doc-check-btn match${check.result === 'match' ? ' selected' : ''}`}
-                    aria-pressed={check.result === 'match'} onClick={() => setCheck(field.key, { result: 'match' })}>
-                    <Check size={13} aria-hidden="true" /> Match
-                  </button>
+                  {check.result === 'match' && (
+                    <span className="doc-check-matched"><Check size={13} aria-hidden="true" /> Matches</span>
+                  )}
+                  {/* Only a problem is marked; Verify document records the rest as matching. */}
                   <button type="button" className={`btn-sm doc-check-btn mismatch${check.result === 'mismatch' ? ' selected' : ''}`}
-                    aria-pressed={check.result === 'mismatch'} onClick={() => setCheck(field.key, { result: 'mismatch' })}>
+                    aria-pressed={check.result === 'mismatch'}
+                    onClick={() => setCheck(field.key, { result: check.result === 'mismatch' ? '' : 'mismatch' })}>
                     <X size={13} aria-hidden="true" /> Doesn&apos;t match
                   </button>
                 </div>
@@ -163,7 +165,7 @@ export function DocumentCheckPanel({ spec, document, draft, onDraftChange, onOpe
       {spec?.expires && (
         <label className="form-field doc-check-correct" htmlFor={`doc-${document.id}-valid-until`}>
           <span>Correct the validity date</span>
-          <span className="field-hint">Only if the supplier typed it wrong. The correction is recorded in the audit trail.</span>
+          <span className="field-hint">Only if the vendor typed it wrong. The correction is recorded in the audit trail.</span>
           <input id={`doc-${document.id}-valid-until`} type="date"
             value={draft?.valid_until ?? document.valid_until ?? ''}
             onChange={(event) => onDraftChange({ ...draft, valid_until: event.target.value || undefined })} />

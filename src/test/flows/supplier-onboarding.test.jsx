@@ -6,7 +6,7 @@ import { acceptConfirmation, fillDocumentDetails, installApi, openMoreFilters, p
 import { adminUser, documentFieldsResponse, sampleDetails, supplierRow, supplierUser } from '../fixtures'
 
 const categories = [{ id: 1, name: 'Office Supplies' }, { id: 2, name: 'Information Technology' }]
-const csvFile = () => new File(['company_name,email,business_type,categories\nA,a@b.ph,Others,Office Supplies\n'], 'suppliers.csv', { type: 'text/csv' })
+const csvFile = () => new File(['company_name,email,business_type,categories\nA,a@b.ph,Others,Office Supplies\n'], 'vendors.csv', { type: 'text/csv' })
 
 const adminRoutes = (overrides = {}) => ({
   'GET /api/admin/dashboard-summary/': { json: {} },
@@ -17,12 +17,12 @@ const adminRoutes = (overrides = {}) => ({
 })
 
 async function openSuppliers(user) {
-  await user.click(screen.getAllByRole('button', { name: /^suppliers/i })[0])
+  await user.click(screen.getAllByRole('button', { name: /^vendors/i })[0])
   await screen.findByText('Acme Supplies, Inc.', { selector: '.supplier-name' })
 }
 
-describe('BAC adds one supplier', () => {
-  it('encodes the supplier with its categories and sends the invitation', async () => {
+describe('BAC adds one vendor', () => {
+  it('encodes the vendor with its categories and sends the invitation', async () => {
     signIn(adminUser)
     const api = installApi(adminRoutes({
       'POST /api/admin/suppliers/encode/': { status: 201, json: { success: true, id: 20, company_name: 'Cebu Office Depot', email: 'sales@cebuoffice.ph', invitation_sent: true } },
@@ -30,15 +30,15 @@ describe('BAC adds one supplier', () => {
     const { user } = renderAt('/admin')
     await openSuppliers(user)
 
-    await user.click(screen.getByRole('button', { name: 'Add supplier' }))
-    const dialog = await screen.findByRole('dialog', { name: 'Add supplier' })
+    await user.click(screen.getByRole('button', { name: 'Add vendor' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Add vendor' })
     await user.type(within(dialog).getByRole('textbox', { name: /company name/i }), 'Cebu Office Depot')
     await user.type(within(dialog).getByRole('textbox', { name: /^email/i }), 'sales@cebuoffice.ph')
     await user.selectOptions(within(dialog).getByRole('combobox', { name: /business type/i }), 'Corporation')
     await user.type(within(dialog).getByRole('textbox', { name: /philgeps/i }), 'PG-2024-0001')
     await user.type(within(dialog).getByRole('searchbox', { name: /search categories/i }), 'office')
     await user.click(await within(dialog).findByRole('checkbox', { name: 'Office Supplies' }))
-    await user.click(within(dialog).getByRole('button', { name: /add supplier and send invitation/i }))
+    await user.click(within(dialog).getByRole('button', { name: /add vendor and send invitation/i }))
 
     await waitFor(() => expect(api.find('POST', '/api/admin/suppliers/encode/')).toHaveLength(1))
     expect(api.find('POST', '/api/admin/suppliers/encode/')[0].body).toEqual({
@@ -46,7 +46,7 @@ describe('BAC adds one supplier', () => {
       business_type: 'Corporation', tin: '', philgeps_no: 'PG-2024-0001', business_address: '', goods_services: '',
       categories: ['Office Supplies'],
     })
-    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Add supplier' })).not.toBeInTheDocument())
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Add vendor' })).not.toBeInTheDocument())
     // The list is reloaded to show the new supplier.
     expect(api.find('GET', '/api/suppliers/').length).toBeGreaterThan(1)
   })
@@ -55,29 +55,29 @@ describe('BAC adds one supplier', () => {
     signIn(adminUser)
     const api = installApi(adminRoutes({
       'POST /api/admin/suppliers/encode/': { status: 409, json: {
-        success: false, message: 'Same email as existing supplier "Acme Supplies, Inc." (#7).',
-        field_errors: { email: 'Same email as existing supplier "Acme Supplies, Inc." (#7).' },
+        success: false, message: 'Same email as existing vendor "Acme Supplies, Inc." (#7).',
+        field_errors: { email: 'Same email as existing vendor "Acme Supplies, Inc." (#7).' },
       } },
     }))
     const { user } = renderAt('/admin')
     await openSuppliers(user)
-    await user.click(screen.getByRole('button', { name: 'Add supplier' }))
-    const dialog = await screen.findByRole('dialog', { name: 'Add supplier' })
+    await user.click(screen.getByRole('button', { name: 'Add vendor' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Add vendor' })
     await user.type(within(dialog).getByRole('textbox', { name: /company name/i }), 'Acme Again')
     await user.type(within(dialog).getByRole('textbox', { name: /^email/i }), 'sales@acme.ph')
-    await user.click(within(dialog).getByRole('button', { name: /add supplier and send invitation/i }))
+    await user.click(within(dialog).getByRole('button', { name: /add vendor and send invitation/i }))
 
     expect(within(dialog).getByText('Select at least one category.')).toBeInTheDocument()
     expect(api.mutations()).toHaveLength(0)
 
     await user.click(await within(dialog).findByRole('checkbox', { name: 'Office Supplies' }))
-    await user.click(within(dialog).getByRole('button', { name: /add supplier and send invitation/i }))
-    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Same email as existing supplier "Acme Supplies, Inc."')
+    await user.click(within(dialog).getByRole('button', { name: /add vendor and send invitation/i }))
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Same email as existing vendor "Acme Supplies, Inc."')
     expect(within(dialog).getByRole('textbox', { name: /^email/i })).toHaveAttribute('aria-invalid', 'true')
   })
 })
 
-describe('BAC imports suppliers from CSV', () => {
+describe('BAC imports vendors from CSV', () => {
   it('previews the file with a dry run and imports only after confirming', async () => {
     signIn(adminUser)
     const api = installApi(adminRoutes({
@@ -98,8 +98,8 @@ describe('BAC imports suppliers from CSV', () => {
     await openSuppliers(user)
 
     await user.click(screen.getByRole('button', { name: /^import \/ export/i }))
-    await user.click(screen.getByRole('menuitem', { name: 'Import suppliers' }))
-    const dialog = await screen.findByRole('dialog', { name: 'Import suppliers' })
+    await user.click(screen.getByRole('menuitem', { name: 'Import vendors' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Import vendors' })
     expect(within(dialog).getByRole('button', { name: /download csv template/i })).toBeInTheDocument()
     await user.upload(within(dialog).getByLabelText('CSV file'), csvFile())
     await user.click(within(dialog).getByRole('button', { name: /check file/i }))
@@ -108,11 +108,11 @@ describe('BAC imports suppliers from CSV', () => {
     const preview = await within(dialog).findByRole('region', { name: 'Import preview' })
     expect(within(preview).getByText('Alpha Supply')).toBeInTheDocument()
     expect(within(preview).getByText('"broken" is not a valid email address.')).toBeInTheDocument()
-    expect(api.find('POST', '/api/admin/suppliers/import/?dry_run=1')[0].body).toEqual([['file', 'file:suppliers.csv']])
+    expect(api.find('POST', '/api/admin/suppliers/import/?dry_run=1')[0].body).toEqual([['file', 'file:vendors.csv']])
     expect(api.find('POST', '/api/admin/suppliers/import/')).toHaveLength(0)
 
-    await user.click(within(dialog).getByRole('button', { name: 'Import 1 supplier' }))
-    expect(await within(dialog).findByText('1 supplier imported.')).toBeInTheDocument()
+    await user.click(within(dialog).getByRole('button', { name: 'Import 1 vendor' }))
+    expect(await within(dialog).findByText('1 vendor imported.')).toBeInTheDocument()
     expect(api.find('POST', '/api/admin/suppliers/import/')).toHaveLength(1)
     expect(within(dialog).getByText(/Row 3/)).toBeInTheDocument()
   })
@@ -125,8 +125,8 @@ describe('BAC imports suppliers from CSV', () => {
     const { user } = renderAt('/admin')
     await openSuppliers(user)
     await user.click(screen.getByRole('button', { name: /^import \/ export/i }))
-    await user.click(screen.getByRole('menuitem', { name: 'Import suppliers' }))
-    const dialog = await screen.findByRole('dialog', { name: 'Import suppliers' })
+    await user.click(screen.getByRole('menuitem', { name: 'Import vendors' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Import vendors' })
     await user.upload(within(dialog).getByLabelText('CSV file'), csvFile())
     await user.click(within(dialog).getByRole('button', { name: /check file/i }))
 
@@ -134,7 +134,7 @@ describe('BAC imports suppliers from CSV', () => {
   })
 })
 
-describe('supplier list source and invitations', () => {
+describe('vendor list source and invitations', () => {
   const rows = [
     { ...supplierRow, source: 'self_registered', invitation: null },
     { ...supplierRow, id: 20, company_name: 'Cebu Office Depot', source: 'bac_imported', invitation: { status: 'expired', sent_at: '2026-11-01T00:00:00Z', expires_at: '2026-11-08T00:00:00Z', accepted_at: null } },
@@ -178,8 +178,8 @@ describe('supplier list source and invitations', () => {
   })
 })
 
-describe('supplier claims the account', () => {
-  it('shows the company, creates the login and sends the supplier to sign in', async () => {
+describe('vendor claims the account', () => {
+  it('shows the company, creates the login and sends the vendor to sign in', async () => {
     const api = installApi({
       'GET /api/supplier-invitations/abc123/': { json: { success: true, valid: true, company_name: 'Cebu Office Depot', email: 'sales@cebuoffice.ph' } },
       'POST /api/supplier-invitations/abc123/accept/': { json: { success: true, username: 'cebuoffice' } },
@@ -204,7 +204,7 @@ describe('supplier claims the account', () => {
     expect(api.find('POST', '/api/supplier-invitations/abc123/accept/')[0].body).toEqual({
       username: 'cebuoffice', password: 'strong-pass-1', confirm_password: 'strong-pass-1',
     })
-    expect(await screen.findByText(/your supplier account is ready/i)).toBeInTheDocument()
+    expect(await screen.findByText(/your vendor account is ready/i)).toBeInTheDocument()
   })
 
   it('explains an expired invitation', async () => {
@@ -218,7 +218,7 @@ describe('supplier claims the account', () => {
   })
 })
 
-describe('invited supplier uploads documents from the Company Profile', () => {
+describe('invited vendor uploads documents from the Company Profile', () => {
   it('lists the missing required documents and uploads one', async () => {
     signIn({ ...supplierUser, supplier_status: 'Pending Review' })
     const api = installApi({

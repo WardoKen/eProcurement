@@ -9,7 +9,7 @@ import { isMac } from '../../lib/commandPalette'
 //
 // item: { id, group, label, detail?, meta?, keywords?, kind: 'page'|'pr'|'supplier', onSelect }
 
-const GROUP_ORDER = ['Pages', 'Purchase requests', 'RFQs', 'Suppliers']
+const GROUP_ORDER = ['Pages', 'Purchase requests', 'RFQs', 'Vendors']
 const KIND_ICON = { page: LayoutGrid, pr: FileText, rfq: FileText, supplier: Store }
 const PER_GROUP = 8
 
@@ -109,7 +109,7 @@ function PaletteBody({ items, onClose, placeholder }) {
         />
       </div>
       <ul className="cmdk-list" id={listId} role="listbox" aria-label="Results" ref={listRef}>
-        {flat.length === 0 && <li className="cmdk-empty" role="presentation">Nothing matches “{query}”. Try a PR number, an office or a supplier name.</li>}
+        {flat.length === 0 && <li className="cmdk-empty" role="presentation">Nothing matches “{query}”. Try a PR number, an office or a vendor name.</li>}
         {indexed.map(([group, list]) => (
           <li key={group} role="presentation">
             <div className="cmdk-group" role="presentation">{group}</div>
@@ -158,7 +158,7 @@ export function CommandPaletteTrigger({ onOpen, label = 'Jump to a page or recor
   )
 }
 
-export default function CommandPalette({ open, onClose, items, placeholder = 'Type a PR number, office, supplier or page' }) {
+export default function CommandPalette({ open, onClose, items, placeholder = 'Type a PR number, office, vendor or page' }) {
   if (!open) return null
   return <PaletteBody items={items} onClose={onClose} placeholder={placeholder} />
 }

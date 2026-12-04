@@ -37,7 +37,7 @@ function UnpostDialog({ minLength, busy, error, onSubmit, onCancel }) {
       <form onSubmit={submit}>
         <div className="modal-header"><h3 id={titleId}>Take Down Posting</h3></div>
         <div className="modal-body">
-          <p>The Purchase Request will no longer appear on the public Opportunities page or in the supplier portal.
+          <p>The Purchase Request will no longer appear on the public Opportunities page or in the vendor portal.
             RFQs already issued are not affected.</p>
           {error && <div className="alert alert-error" role="alert">{error}</div>}
           <div className="form-group">
@@ -111,9 +111,9 @@ export default function PRPosting({ apiBase, prId, onChange }) {
       <div className="pr-posting-row">
         <Globe size={16} aria-hidden="true" />
         {posting.is_posted ? (
-          <span><span className="status-badge tone-success">Posted</span> {formatWhen(posting.posted_at)}{posting.posted_by ? ` by ${posting.posted_by}` : ''}. Visible on the public Opportunities page and to category-matched suppliers.</span>
+          <span><span className="status-badge tone-success">Posted</span> {formatWhen(posting.posted_at)}{posting.posted_by ? ` by ${posting.posted_by}` : ''}. Visible on the public Opportunities page and to category-matched vendors.</span>
         ) : (
-          <span><span className="status-badge tone-neutral">Not posted</span> Not visible to the public or to suppliers.</span>
+          <span><span className="status-badge tone-neutral">Not posted</span> Not visible to the public or to vendors.</span>
         )}
         {posting.is_posted ? (
           <button type="button" className="btn-sm btn-danger" onClick={() => { setError(''); setUnposting(true) }} disabled={busy}>Take down</button>
@@ -144,7 +144,7 @@ export default function PRPosting({ apiBase, prId, onChange }) {
           title="Post as Procurement Opportunity?"
           confirmLabel="Post"
           busy={busy}
-          consequence="It becomes visible to the public on the Opportunities page and to category-matched suppliers in their portal."
+          consequence="It becomes visible to the public on the Opportunities page and to category-matched vendors in their portal."
           onConfirm={() => act({ action: 'post' })}
           onCancel={() => setConfirmingPost(false)}
         >

@@ -180,7 +180,7 @@ describe('deleted Purchase Requests', () => {
   })
 })
 
-describe('supplier delete, restore and deactivation', () => {
+describe('vendor delete, restore and deactivation', () => {
   const deletedSupplier = {
     ...supplierRow, id: 9, company_name: 'Gone Trading', is_deleted: true,
     deleted_at: '2026-12-01T09:30:00+08:00', deleted_by: 'bac', delete_reason: 'Registered twice by mistake',
@@ -194,11 +194,11 @@ describe('supplier delete, restore and deactivation', () => {
     'GET /api/audit/history/supplier/7/': { json: { results: [] } },
   }
 
-  it('shows deleted suppliers with the reason and restores them', async () => {
+  it('shows deleted vendors with the reason and restores them', async () => {
     signIn(adminUser)
     const api = installApi(routes)
     const { user } = renderAt('/admin')
-    await user.click(screen.getAllByRole('button', { name: /^suppliers/i })[0])
+    await user.click(screen.getAllByRole('button', { name: /^vendors/i })[0])
     await screen.findByText('Acme Supplies, Inc.', { selector: '.supplier-name' })
     expect(screen.queryByText('Gone Trading')).not.toBeInTheDocument()
 
@@ -211,31 +211,31 @@ describe('supplier delete, restore and deactivation', () => {
     const menu = await openRowMenu(user, 'Gone Trading')
     expect(within(menu).queryByRole('menuitem', { name: /delete|deactivate|approve|reject/i })).not.toBeInTheDocument()
     await user.click(within(menu).getByRole('menuitem', { name: /^restore/i }))
-    const dialog = await screen.findByRole('alertdialog', { name: /restore supplier/i })
-    await user.click(within(dialog).getByRole('button', { name: /^restore supplier/i }))
+    const dialog = await screen.findByRole('alertdialog', { name: /restore vendor/i })
+    await user.click(within(dialog).getByRole('button', { name: /^restore vendor/i }))
 
     await waitFor(() => expect(api.find('POST', '/api/suppliers/9/restore/')).toHaveLength(1))
   })
 
-  it('deactivating a supplier requires a reason and marks it deactivated', async () => {
+  it('deactivating a vendor requires a reason and marks it deactivated', async () => {
     signIn(adminUser)
     const api = installApi(routes)
     const { user } = renderAt('/admin')
-    await user.click(screen.getAllByRole('button', { name: /^suppliers/i })[0])
+    await user.click(screen.getAllByRole('button', { name: /^vendors/i })[0])
     await user.click(await screen.findByRole('button', { name: /^review acme supplies/i }))
     const review = await screen.findByRole('dialog', { name: /acme supplies/i })
 
-    await user.click(within(review).getByRole('button', { name: /deactivate supplier/i }))
-    const dialog = await screen.findByRole('alertdialog', { name: /deactivate supplier/i })
-    await user.click(within(dialog).getByRole('button', { name: /^deactivate supplier/i }))
+    await user.click(within(review).getByRole('button', { name: /deactivate vendor/i }))
+    const dialog = await screen.findByRole('alertdialog', { name: /deactivate vendor/i })
+    await user.click(within(dialog).getByRole('button', { name: /^deactivate vendor/i }))
     expect(await within(dialog).findByText(/enter a reason/i)).toBeInTheDocument()
     expect(api.find('POST', '/api/suppliers/7/deactivate/')).toHaveLength(0)
 
     await user.type(within(dialog).getByRole('textbox'), 'Business permit expired')
-    await user.click(within(dialog).getByRole('button', { name: /^deactivate supplier/i }))
+    await user.click(within(dialog).getByRole('button', { name: /^deactivate vendor/i }))
 
     await waitFor(() => expect(api.find('POST', '/api/suppliers/7/deactivate/')).toHaveLength(1))
     expect(api.find('POST', '/api/suppliers/7/deactivate/')[0].body).toEqual({ reason: 'Business permit expired' })
-    expect(await within(review).findByRole('button', { name: /reactivate supplier/i })).toBeInTheDocument()
+    expect(await within(review).findByRole('button', { name: /reactivate vendor/i })).toBeInTheDocument()
   })
 })

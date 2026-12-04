@@ -293,7 +293,7 @@ class SupplierAdminReviewTests(TestCase):
         User.objects.create(
             username='supplierdemo',
             password_hash=hash_password('supplier123'),
-            full_name='Supplier Demo',
+            full_name='Vendor Demo',
             role=role,
             is_active=True,
         )
@@ -500,7 +500,7 @@ class AccountDeletionTests(TestCase):
     """Nothing is permanently deleted: suppliers are soft-deleted with a
     reason, End User accounts are deactivated (see test_audit_trail)."""
 
-    REASON = {'reason': 'Duplicate of an existing supplier record'}
+    REASON = {'reason': 'Duplicate of an existing vendor record'}
 
     def setUp(self):
         _login_as(self.client, 'admin')
@@ -576,7 +576,7 @@ class RFQWorkflowTests(TestCase):
         self.supplier = Supplier.objects.create(
             company_name='CoolTech Climate Solutions Inc.',
             contact_person='Juan Dela Cruz',
-            email='supplier@example.com',
+            email='vendor@example.com',
             status='Approved',
         )
         SupplierCategory.objects.create(supplier=self.supplier, category=self.category)
@@ -714,7 +714,7 @@ class RFQWorkflowTests(TestCase):
         self.assertEqual(RFQ.objects.get(id=rfq_id).additional_notes, 'Second')
 
     def test_rfq_rejects_supplier_without_matching_category(self):
-        other_supplier = Supplier.objects.create(company_name='Other Supplier', email='other@example.com', status='Approved')
+        other_supplier = Supplier.objects.create(company_name='Other Vendor', email='other@example.com', status='Approved')
         response = self.client.post(
             f'/api/pr/{self.pr.id}/rfq/',
             data=json.dumps({'supplier_id': other_supplier.id}),
@@ -880,8 +880,8 @@ class ManualBACSupplierSelectionTests(TestCase):
 
     def test_search_result_limit_and_has_more_flag(self):
         for n in range(25):
-            Supplier.objects.create(company_name=f'Widget Supplier {n:02d}', status='Approved')
-        data = self._search('widget supplier').json()
+            Supplier.objects.create(company_name=f'Widget Vendor {n:02d}', status='Approved')
+        data = self._search('widget vendor').json()
         self.assertEqual(len(data['results']), 20)
         self.assertTrue(data['has_more'])
 
@@ -946,9 +946,9 @@ class ManualBACSupplierSelectionTests(TestCase):
 
     def test_offset_pages_through_results(self):
         for n in range(25):
-            Supplier.objects.create(company_name=f'Widget Supplier {n:02d}', status='Approved')
-        first = self._broad('q=widget%20supplier')
-        second = self._broad('q=widget%20supplier&offset=20')
+            Supplier.objects.create(company_name=f'Widget Vendor {n:02d}', status='Approved')
+        first = self._broad('q=widget%20vendor')
+        second = self._broad('q=widget%20vendor&offset=20')
         self.assertTrue(first['has_more'])
         self.assertFalse(second['has_more'])
         self.assertEqual(len(second['results']), 5)
@@ -1062,7 +1062,7 @@ class RFQModeOfProcurementTests(TestCase):
         )
         self.supplier = Supplier.objects.create(
             company_name='CoolTech Climate Solutions Inc.',
-            contact_person='Juan Dela Cruz', email='supplier@example.com', status='Approved',
+            contact_person='Juan Dela Cruz', email='vendor@example.com', status='Approved',
         )
         SupplierCategory.objects.create(supplier=self.supplier, category=self.category)
         verify_documents(self.supplier)
@@ -1486,7 +1486,7 @@ class SupplierMatchingTests(TestCase):
     def test_pr_list_includes_quotation_match_flag(self):
         unmatched = PurchaseRequest.objects.create(entity_name='Unmatched Entity', pr_no='2026-08-010')
         matched = PurchaseRequest.objects.create(entity_name='Matched Entity', pr_no='2026-08-011')
-        supplier = Supplier.objects.create(company_name='Supplier One')
+        supplier = Supplier.objects.create(company_name='Vendor One')
         Quotation.objects.create(supplier=supplier, purchase_request=matched, quoted_amount=100)
 
         response = self.client.get('/api/pr/list/')
@@ -1502,7 +1502,7 @@ class SupplierMatchingTests(TestCase):
             date='2026-08-24',
         )
         matched = PurchaseRequest.objects.create(entity_name='Matched Entity', pr_no='2026-08-002')
-        supplier = Supplier.objects.create(company_name='Supplier One')
+        supplier = Supplier.objects.create(company_name='Vendor One')
         Quotation.objects.create(supplier=supplier, purchase_request=matched, quoted_amount=100)
 
         response = self.client.get('/api/pr/unmatched/')
@@ -1519,9 +1519,9 @@ class SupplierMatchingTests(TestCase):
             category=category.name,
         )
         matching_supplier = Supplier.objects.create(
-            company_name='Matching Supplier', status='Approved', business_type='Others',
+            company_name='Matching Vendor', status='Approved', business_type='Others',
         )
-        unrelated_supplier = Supplier.objects.create(company_name='Unrelated Supplier', status='Approved')
+        unrelated_supplier = Supplier.objects.create(company_name='Unrelated Vendor', status='Approved')
         SupplierCategory.objects.create(supplier=matching_supplier, category=category)
         for key in ('mayor_permit', 'business_permit', 'philgeps_registration', 'bir_registration', 'tax_clearance'):
             SupplierDocument.objects.create(
@@ -2214,9 +2214,9 @@ class ManualRFQTests(TestCase):
         self.assertEqual(RFQ.objects.filter(delivery_method='manual').count(), 2)
 
     def test_multiple_manual_suppliers_get_sequential_numbers(self):
-        a = self._create(name='Supplier A').json()['quotation_no']
-        b = self._create(name='Supplier B').json()['quotation_no']
-        c = self._create(name='Supplier C').json()['quotation_no']
+        a = self._create(name='Vendor A').json()['quotation_no']
+        b = self._create(name='Vendor B').json()['quotation_no']
+        c = self._create(name='Vendor C').json()['quotation_no']
         seqs = sorted(int(x.rsplit(':', 1)[1]) for x in (a, b, c))
         self.assertEqual(seqs, [seqs[0], seqs[0] + 1, seqs[0] + 2])
 
@@ -2706,7 +2706,7 @@ class BuyerLiveStatusTests(TestCase):
     def _rfq(self, pr, no, sent=False, responded=False):
         rfq = RFQ.objects.create(
             rfq_no=no, purchase_request=pr,
-            supplier=Supplier.objects.create(company_name=f'Supplier {no}', status='Approved'),
+            supplier=Supplier.objects.create(company_name=f'Vendor {no}', status='Approved'),
             subject='RFQ', message='m',
             status=RFQ.STATUS_SENT if sent or responded else RFQ.STATUS_DRAFT,
             sent_at=timezone.now() if sent or responded else None,

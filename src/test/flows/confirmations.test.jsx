@@ -52,27 +52,27 @@ describe('confirmation steps', () => {
     await openPrMonitoring(user)
     await user.click(await screen.findByRole('button', { name: /continue matching/i }))
     await user.click(await screen.findByRole('button', { name: /request quotation/i }))
-    await screen.findByRole('heading', { name: /email to supplier/i })
+    await screen.findByRole('heading', { name: /email to vendor/i })
     await user.type(document.querySelector('input[list="procurement-mode-options"]'), 'Shopping')
     await user.click(screen.getByRole('button', { name: /^save rfq/i }))
-    await user.click(await screen.findByRole('button', { name: /send rfq to supplier/i }))
+    await user.click(await screen.findByRole('button', { name: /send rfq to vendor/i }))
 
     const dialog = await screen.findByRole('alertdialog', { name: /send rfq to acme supplies/i })
     expect(dialog).toHaveTextContent('sales@acme.ph')
     expect(dialog).toHaveAccessibleDescription(/can no longer be edited/i)
   })
 
-  it('Reject Supplier states the consequence for the supplier', async () => {
+  it('Reject Vendor states the consequence for the vendor', async () => {
     signIn(adminUser)
     installApi(adminRoutes)
     const { user } = renderAt('/admin')
-    await user.click(screen.getAllByRole('button', { name: /^suppliers/i })[0])
+    await user.click(screen.getAllByRole('button', { name: /^vendors/i })[0])
     await user.click(await screen.findByRole('button', { name: /^review acme supplies/i }))
     const review = await screen.findByRole('dialog', { name: /acme supplies/i })
     await reviewDocument(user, review, 'BIR Registration', 'Reject')
     await user.click(within(review).getByRole('button', { name: /reject registration/i }))
 
-    const dialog = await screen.findByRole('alertdialog', { name: /reject supplier/i })
+    const dialog = await screen.findByRole('alertdialog', { name: /reject vendor/i })
     expect(dialog).toHaveAccessibleDescription(/loses access to opportunities/i)
     expect(within(dialog).getByRole('button', { name: /confirm rejection/i })).toBeInTheDocument()
     expect(within(dialog).getByLabelText(/review remarks/i)).toBeRequired()

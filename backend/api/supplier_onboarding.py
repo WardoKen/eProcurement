@@ -122,7 +122,7 @@ class DuplicateIndex:
             match = self.existing[field].get(key)
             if match is not None:
                 deleted = ' (deleted - restore it instead)' if match.is_deleted else ''
-                errors.append((field, f'Same {label} as existing supplier "{match.company_name}" (#{match.id}){deleted}.'))
+                errors.append((field, f'Same {label} as existing vendor "{match.company_name}" (#{match.id}){deleted}.'))
             elif row_number is not None and key in self.in_file[field]:
                 errors.append((field, f'Same {label} as row {self.in_file[field][key]} of this file.'))
         return errors
@@ -255,13 +255,13 @@ def send_invitation_email(supplier, raw_token):
     link = f'{settings.FRONTEND_ORIGIN}/supplier-invite/{raw_token}'
     documents = required_document_labels(supplier.business_type)
     email = EmailMessage(
-        subject=f'Claim your eProcure supplier account: {supplier.company_name}',
+        subject=f'Claim your eProcure vendor account: {supplier.company_name}',
         body='\n'.join([
             f'Good day, {supplier.contact_person or supplier.company_name}.',
             '',
             f'The BAC Secretariat has added {supplier.company_name} to eProcure, its online procurement '
             'system, using your PhilGEPS registration details. To receive Requests for Quotation (RFQs) '
-            'through eProcure, claim your supplier account by choosing a username and password:',
+            'through eProcure, claim your vendor account by choosing a username and password:',
             link,
             '',
             'The link can be used once and expires in 7 days.',
@@ -284,7 +284,7 @@ def send_invitation_email(supplier, raw_token):
     try:
         return send_with_retry(email)
     except Exception:
-        logger.exception('Failed to send supplier invitation (supplier %s)', supplier.id)
+        logger.exception('Failed to send vendor invitation (vendor %s)', supplier.id)
         return False
 
 
@@ -435,11 +435,11 @@ def read_import_rows(uploaded_file):
                 for position, column in enumerate(columns) if column in IMPORT_COLUMNS
             }))
             if len(rows) > MAX_IMPORT_ROWS:
-                raise ImportFileError(f'The file has more than {MAX_IMPORT_ROWS} suppliers. Split it into smaller files.')
+                raise ImportFileError(f'The file has more than {MAX_IMPORT_ROWS} vendors. Split it into smaller files.')
     except csv.Error as exc:
         raise ImportFileError(f'The file could not be read as CSV: {exc}.')
     if not rows:
-        raise ImportFileError('The file has a header row but no suppliers.')
+        raise ImportFileError('The file has a header row but no vendors.')
     return rows
 
 

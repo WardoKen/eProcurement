@@ -200,7 +200,7 @@ def suggest_categories(items, *, exclude_pr_id=None):
     """
     api_key = (os.getenv('GEMINI_API_KEY') or '').strip()
     if not api_key:
-        raise AIUnavailable('AI suggestions are not configured (GEMINI_API_KEY is not set).')
+        raise AIUnavailable('Suggestions are not configured (GEMINI_API_KEY is not set).')
 
     to_classify = [
         (item.id, _clip(item.item_description, MAX_DESCRIPTION_CHARS))

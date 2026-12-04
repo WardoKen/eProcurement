@@ -155,7 +155,7 @@ export default function AccountProfile({ apiBaseUrl, onSaved }) {
                 <Mail size={16} aria-hidden="true" />
                 <span>
                   {isAdmin
-                    ? 'eProcure sends BAC activity emails (new PRs, supplier registrations, quotations and completed RFQs) and password-reset links to this address.'
+                    ? 'eProcure sends BAC activity emails (new PRs, vendor registrations, quotations and completed RFQs) and password-reset links to this address.'
                     : 'eProcure sends updates about your Purchase Requests and password-reset links to this address.'}
                 </span>
               </p>

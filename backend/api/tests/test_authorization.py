@@ -266,14 +266,14 @@ class AdminRfqExportTests(TestCase):
         self.assertEqual(answered['RFQ No.'], 'RFQ-2026-11-005:01')
         self.assertEqual(answered['PR No.'], '2026-11-005')
         self.assertEqual(answered['Category'], 'IT Equipment')
-        self.assertEqual(answered['Supplier'], 'Acme Corp')
+        self.assertEqual(answered['Vendor'], 'Acme Corp')
         self.assertEqual(answered['ABC'], '50,000.00')
         self.assertEqual(answered['Response Document'], 'Yes')
         self.assertEqual(answered['Quoted Amount'], '48250.00')
         self.assertEqual(answered['Delivery (Days)'], '7')
         self.assertEqual(answered['Quotation Status'], 'Submitted')
         awaiting = dict(zip(header, rows[1]))
-        self.assertEqual(awaiting['Status'], 'Awaiting Supplier Response')
+        self.assertEqual(awaiting['Status'], 'Awaiting Vendor Response')
         self.assertEqual(awaiting['Quoted Amount'], '')
 
     def test_draft_quotations_are_not_reported(self):
@@ -510,8 +510,8 @@ class PurchaseRequestDetailsRedactionTests(TestCase):
             entity_name='CTU', pr_no='2026-09-001', status=PurchaseRequest.STATUS_MATCHED,
             is_posted=True, submitted_by='enduser1',
         )
-        self.supplier_a = Supplier.objects.create(company_name='Supplier A', email='a@example.com', status='Approved')
-        self.supplier_b = Supplier.objects.create(company_name='Supplier B', email='b@example.com', status='Approved')
+        self.supplier_a = Supplier.objects.create(company_name='Vendor A', email='a@example.com', status='Approved')
+        self.supplier_b = Supplier.objects.create(company_name='Vendor B', email='b@example.com', status='Approved')
         Quotation.objects.create(supplier=self.supplier_a, purchase_request=self.pr, quoted_amount=1000)
         Quotation.objects.create(supplier=self.supplier_b, purchase_request=self.pr, quoted_amount=2000)
 
@@ -1059,8 +1059,8 @@ class AdminAuditTrailExportTests(TestCase):
 
     def test_supplier_change_log_is_filtered_like_the_table(self):
         rows = self._rows('/api/admin/export/supplier-change-log/?status=Approved')
-        self.assertEqual({row['Supplier'] for row in rows}, {'Acme Corp'})
+        self.assertEqual({row['Vendor'] for row in rows}, {'Acme Corp'})
         edit, decision = rows
         self.assertEqual((edit['Event'], edit['Field'], edit['New Value']), ('Profile field edited', 'Contact Person', 'Jo Reyes'))
-        self.assertEqual(edit['Role'], 'Supplier')
+        self.assertEqual(edit['Role'], 'Vendor')
         self.assertEqual((decision['Event'], decision['Note'], decision['Role']), ('Status changed', 'Complete', 'BAC Secretariat'))

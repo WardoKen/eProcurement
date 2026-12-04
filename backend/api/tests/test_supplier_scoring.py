@@ -193,7 +193,7 @@ class SupplierScoringTests(TestCase):
         self.assertGreaterEqual(suppliers[0]['match_score'], 0)
 
     def test_context_queries_do_not_grow_with_suppliers(self):
-        ids = [make_eligible_supplier(f'Supplier {n}', self.aircon).id for n in range(6)]
+        ids = [make_eligible_supplier(f'Vendor {n}', self.aircon).id for n in range(6)]
         with self.assertNumQueries(3):
             supplier_scoring.build_scoring_context(ids, {self.aircon.name: ['Air conditioner']})
         self.assertEqual(SupplierCategory.objects.filter(supplier_id__in=ids).count(), 6)

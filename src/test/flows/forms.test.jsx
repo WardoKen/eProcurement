@@ -4,18 +4,18 @@ import { describe, expect, it } from 'vitest'
 import { screen, waitFor } from '@testing-library/react'
 import { installApi, renderAt } from '../harness'
 
-describe('supplier registration wizard validation', () => {
+describe('vendor registration wizard validation', () => {
   it('marks each invalid field, focuses the summary and links to the field', async () => {
     installApi({ 'GET /api/categories/': { json: [{ id: 1, name: 'IT Equipment' }] } })
     const { user } = renderAt('/supplier/register')
 
-    await user.type(screen.getByLabelText(/company \/ supplier name/i), 'Acme')
+    await user.type(screen.getByLabelText(/company \/ vendor name/i), 'Acme')
     await user.type(screen.getByLabelText(/email address/i), 'not-an-email')
     await user.click(screen.getByRole('button', { name: /^continue$/i }))
 
     const summary = await screen.findByRole('alert')
     await waitFor(() => expect(summary).toHaveFocus())
-    expect(screen.getByLabelText(/company \/ supplier name/i)).not.toHaveAttribute('aria-invalid')
+    expect(screen.getByLabelText(/company \/ vendor name/i)).not.toHaveAttribute('aria-invalid')
     const email = screen.getByLabelText(/email address/i)
     expect(email).toHaveAttribute('aria-invalid', 'true')
     expect(email).toHaveAccessibleDescription('Email address must be valid')

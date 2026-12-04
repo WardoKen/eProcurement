@@ -258,17 +258,17 @@ const downloadFile = async (apiBaseUrl, path, filename, onError) => {
 
 const HOME_STATION_NOTES = [
   'An End User uploads the signed PR. The BAC checks it and assigns the PR number.',
-  'The BAC posts the PR as an opportunity for suppliers in its categories.',
-  'Each category group becomes an RFQ, sent to approved suppliers.',
-  'Suppliers fill in, sign and upload their quotations for the BAC.',
+  'The BAC posts the PR as an opportunity for vendors in its categories.',
+  'Each category group becomes an RFQ, sent to approved vendors.',
+  'Vendors fill in, sign and upload their quotations for the BAC.',
 ]
 
 const Home = () => (
   <div className="home">
     <section className="home-hero">
-      <h1 className="home-display">Every purchase request, from signed form to supplier quotations.</h1>
+      <h1 className="home-display">Every purchase request, from signed form to vendor quotations.</h1>
       <div className="home-hero-side">
-        <p className="home-lede">eProcure is how the Bids and Awards Committee of CTU Tuburan receives Purchase Requests, posts them to suppliers and collects quotations, with a record at every step.</p>
+        <p className="home-lede">eProcure is how the Bids and Awards Committee of CTU Tuburan receives Purchase Requests, posts them to vendors and collects quotations, with a record at every step.</p>
         <div className="home-actions">
           <Link to="/opportunities" viewTransition className="btn-primary">Browse open opportunities</Link>
           <Link to="/process" viewTransition className="btn-outline">View the process</Link>
@@ -291,13 +291,13 @@ const Home = () => (
         </article>
         <article>
           <h3>BAC Secretariat</h3>
-          <p>Review requests, assign PR numbers, verify suppliers, post opportunities and issue RFQs.</p>
+          <p>Review requests, assign PR numbers, verify vendors, post opportunities and issue RFQs.</p>
           <Link to="/login" viewTransition>Sign in to the Admin portal</Link>
         </article>
         <article>
-          <h3>Suppliers</h3>
+          <h3>Vendors</h3>
           <p>Keep eligibility documents current, receive RFQs in your categories and submit quotations.</p>
-          <Link to="/supplier/register" viewTransition>Register as a supplier</Link>
+          <Link to="/supplier/register" viewTransition>Register as a vendor</Link>
         </article>
       </div>
     </section>
@@ -308,7 +308,7 @@ const Home = () => (
         <Link to="/faq" viewTransition>Read the FAQ</Link>
       </div>
       <ul>
-        <li><strong>Supplier registration</strong><p>New supplier registration deadline for the FY 2026 procurement cycle.</p></li>
+        <li><strong>Vendor registration</strong><p>New vendor registration deadline for the FY 2026 procurement cycle.</p></li>
         <li><strong>Compliance reminder</strong><p>Service providers must upload current BIR and PhilGEPS certificates.</p></li>
         <li><strong>BAC meeting</strong><p>Upcoming BAC meeting to review campus renovation bids on July 3.</p></li>
       </ul>
@@ -634,12 +634,12 @@ const FAQ = () => (
           
           <details className="faq-item">
             <summary><strong>What is eProcure?</strong></summary>
-            <p>eProcure is the BAC's digital procurement platform that streamlines the purchase request and supplier matching process. It enables efficient procurement by digitizing workflows and automating communications.</p>
+            <p>eProcure is the BAC's digital procurement platform that streamlines the purchase request and vendor matching process. It enables efficient procurement by digitizing workflows and automating communications.</p>
           </details>
 
           <details className="faq-item">
             <summary><strong>How do I access my account?</strong></summary>
-            <p>Go to the login page, choose your role (End User or Supplier), and enter your username and password. Suppliers create their own account with "Register as Supplier" on the login page. End User accounts are created by the BAC Secretariat; End Users cannot register themselves.</p>
+            <p>Go to the login page, choose your role (End User or Vendor), and enter your username and password. Vendors create their own account with "Register as Vendor" on the login page. End User accounts are created by the BAC Secretariat; End Users cannot register themselves.</p>
           </details>
 
           <details className="faq-item">
@@ -659,7 +659,7 @@ const FAQ = () => (
           
           <details className="faq-item">
             <summary><strong>How do I submit a Purchase Request?</strong></summary>
-            <p>Log in to your End User account and, on the Dashboard, upload your signed PR under "Submit a Purchase Request". eProcure reads the details from the document (OCR) so you can check them before submitting. The BAC Secretariat then reviews the request and assigns its PR number before supplier matching begins.</p>
+            <p>Log in to your End User account and, on the Dashboard, upload your signed PR under "Submit a Purchase Request". eProcure reads the details from the document (OCR) so you can check them before submitting. The BAC Secretariat then reviews the request and assigns its PR number before vendor matching begins.</p>
           </details>
 
           <details className="faq-item">
@@ -680,15 +680,15 @@ const FAQ = () => (
 
         {/* Supplier Section */}
         <section className="faq-section">
-          <h2>Supplier Portal</h2>
+          <h2>Vendor Portal</h2>
           
           <details className="faq-item">
-            <summary><strong>How do I register as a supplier?</strong></summary>
-            <p>Click "Register as Supplier" on the login page and complete the registration form: company details, contact information (with your phone number and TIN), the procurement categories you supply, and the required documents. The BAC reviews your submission, and you'll receive an email once your registration is approved.</p>
+            <summary><strong>How do I register as a vendor?</strong></summary>
+            <p>Click "Register as Vendor" on the login page and complete the registration form: company details, contact information (with your phone number and TIN), the procurement categories you supply, and the required documents. The BAC reviews your submission, and you'll receive an email once your registration is approved.</p>
           </details>
 
           <details className="faq-item">
-            <summary><strong>What documents are required for supplier registration?</strong></summary>
+            <summary><strong>What documents are required for vendor registration?</strong></summary>
             <p>Required: {SUPPLIER_REQUIRED_DOCUMENTS.map((doc) => doc.label).join(', ')}, plus the registration that matches your business type: {BUSINESS_TYPE_DOCUMENT_RULE}. You may also attach up to {MAX_OTHER_ELIGIBILITY_FILES} other eligibility documents. Each file must be a PDF, JPG, JPEG, or PNG of up to 10 MB, and all documents must be valid and current.</p>
           </details>
 
@@ -699,7 +699,7 @@ const FAQ = () => (
 
           <details className="faq-item">
             <summary><strong>How do I respond to a Request for Quotation (RFQ)?</strong></summary>
-            <p>When the BAC sends you an RFQ, you'll receive it by email with the RFQ PDF attached, and it also appears under "RFQs" in your portal. Print the RFQ, fill in the supplier fields (brand/model, unit prices, totals, contact information), and sign it. Then scan it as a single PDF (up to 10 MB) and upload it under "Completed RFQ Submission" on that RFQ's page.</p>
+            <p>When the BAC sends you an RFQ, you'll receive it by email with the RFQ PDF attached, and it also appears under "RFQs" in your portal. Print the RFQ, fill in the vendor fields (brand/model, unit prices, totals, contact information), and sign it. Then scan it as a single PDF (up to 10 MB) and upload it under "Completed RFQ Submission" on that RFQ's page.</p>
           </details>
 
           <details className="faq-item">
@@ -760,7 +760,7 @@ const Login = () => {
   const resetSucceeded = searchParams.get('reset') === 'success'
   const setupSucceeded = searchParams.get('reset') === 'setup'
   const inviteAccepted = searchParams.get('invite') === 'accepted'
-  const roleLabels = { admin: 'Admin', buyer: 'End User', supplier: 'Supplier' }
+  const roleLabels = { admin: 'Admin', buyer: 'End User', supplier: 'Vendor' }
 
   const handleSubmit = async (e) => {
     e.preventDefault()
@@ -829,7 +829,7 @@ const Login = () => {
               authStore.set('supplier_status', user.supplier_status)
             }
           } catch (err) {
-            console.error('Failed to fetch supplier profile:', err)
+            console.error('Failed to fetch vendor profile:', err)
           }
         }
 
@@ -862,7 +862,7 @@ const Login = () => {
         <PipelineLine
           variant="explain"
           label="Who acts at each stage"
-          notes={['End User', 'BAC Secretariat', 'BAC Secretariat', 'Supplier']}
+          notes={['End User', 'BAC Secretariat', 'BAC Secretariat', 'Vendor']}
         />
       </section>
       <div className="login-panel">
@@ -881,7 +881,7 @@ const Login = () => {
           )}
           {inviteAccepted && (
             <div className="alert alert-success" role="status">
-              Your supplier account is ready. Sign in, then complete your Company Profile and upload your documents for BAC verification.
+              Your vendor account is ready. Sign in, then complete your Company Profile and upload your documents for BAC verification.
             </div>
           )}
           {formError && (
@@ -893,7 +893,7 @@ const Login = () => {
               <select id="login-role" name="role" value={role} onChange={(e) => setRole(e.target.value)} className="form-select">
                 <option value="">Select Login as</option>
                 <option value="buyer">End User</option>
-                <option value="supplier">Supplier</option>
+                <option value="supplier">Vendor</option>
                 <option value="admin">Admin</option>
               </select>
             </div>
@@ -957,8 +957,8 @@ const Login = () => {
             <button type="button" className="btn-outline login-forgot" onClick={() => navigate('/forgot-password')}>Forgot Password</button>
           </form>
           <div className="login-register">
-            <p>New supplier? Register to receive RFQs in your categories.</p>
-            <button type="button" className="btn-secondary" onClick={() => navigate('/supplier/register')}>Register as Supplier</button>
+            <p>New vendor? Register to receive RFQs in your categories.</p>
+            <button type="button" className="btn-secondary" onClick={() => navigate('/supplier/register')}>Register as Vendor</button>
           </div>
         </div>
       </div>
@@ -1177,7 +1177,7 @@ const WorkflowStepper = ({ current }) => {
     { key: 'review', label: 'Review & Edit' },
     { key: 'save', label: 'Save Purchase Request' },
     { key: 'categories', label: 'Assign Categories' },
-    { key: 'matching', label: 'Supplier Matching' },
+    { key: 'matching', label: 'Vendor Matching' },
     { key: 'rfq', label: 'RFQ Review' },
   ]
   const order = steps.map((s) => s.key)
@@ -1518,7 +1518,7 @@ const AssignCategories = ({ prId, apiBase, onComplete, onBack }) => {
 
       {aiStatus === 'unavailable' && (
         <div className="alert alert-info" role="status" style={{ marginBottom: 14 }}>
-          AI suggestions are unavailable right now. Please assign categories manually.
+          Suggestions are unavailable right now. Please assign categories manually.
         </div>
       )}
 
@@ -1552,7 +1552,7 @@ const AssignCategories = ({ prId, apiBase, onComplete, onBack }) => {
               <th>Qty</th>
               <th>Unit Cost</th>
               <th style={{ minWidth: 220 }}>Final Category</th>
-              {showAiColumn && <th style={{ minWidth: 220 }}>AI Suggestion</th>}
+              {showAiColumn && <th style={{ minWidth: 220 }}>Suggestion</th>}
             </tr>
           </thead>
           <tbody>
@@ -1736,7 +1736,7 @@ const RFQPreparation = ({ prId, apiBase, supplier, prDetails, onBack }) => {
           setAdditionalNotes(existing.additional_notes || '')
           setPreviewUrl(bustCache(existing.pdf_url))
           if (existing.status === 'sent') {
-            setNotice(`RFQ ${existing.rfq_no} was already sent to ${supplier.email || 'the supplier'}. It can no longer be edited.`)
+            setNotice(`RFQ ${existing.rfq_no} was already sent to ${supplier.email || 'the vendor'}. It can no longer be edited.`)
           }
         } else {
           setAbc(computedAbc)
@@ -1769,11 +1769,11 @@ const RFQPreparation = ({ prId, apiBase, supplier, prDetails, onBack }) => {
     }
     if (send && !justification) {
       if (!rfq) {
-        setError('Save the RFQ first, then send it to the supplier.')
+        setError('Save the RFQ first, then send it to the vendor.')
         return
       }
       if (!supplier.email) {
-        setError('The selected supplier has no email address on file.')
+        setError('The selected vendor has no email address on file.')
         return
       }
       // The RFQ number is assigned on send, so the title names the supplier.
@@ -1840,7 +1840,7 @@ const RFQPreparation = ({ prId, apiBase, supplier, prDetails, onBack }) => {
       <WorkflowStepper current="rfq" />
       <div className="supplier-header" style={{ marginTop: 20 }}>
         <h1>RFQ Preparation</h1>
-        <p>Fill in the RFQ details and click <strong>Save RFQ</strong> to refresh the PDF preview. Then click <strong>Send RFQ to Supplier</strong>: eProcure emails the PDF with response instructions.</p>
+        <p>Fill in the RFQ details and click <strong>Save RFQ</strong> to refresh the PDF preview. Then click <strong>Send RFQ to Vendor</strong>: eProcure emails the PDF with response instructions.</p>
       </div>
       <p className="record-status">
         <span>RFQ for <strong>{supplier.company_name}</strong>{groupCategory ? <> · {groupCategory}</> : null}</span>
@@ -1862,9 +1862,9 @@ const RFQPreparation = ({ prId, apiBase, supplier, prDetails, onBack }) => {
       )}
       {isManualSelection && (
         <div className="alert alert-warning">
-          <strong>Manual BAC Selection.</strong> You are proceeding with a supplier outside the PR's registered
+          <strong>Manual BAC Selection.</strong> You are proceeding with a vendor outside the PR's registered
           procurement category. This choice is recorded on the RFQ for audit and does not change the PR or the
-          supplier's registered categories.
+          vendor's registered categories.
         </div>
       )}
       <div className="card rfq-review-card">
@@ -1874,11 +1874,11 @@ const RFQPreparation = ({ prId, apiBase, supplier, prDetails, onBack }) => {
           <div><strong>PR Date: </strong><span>{prDetails?.date || 'N/A'}</span></div>
           <div><strong>Requesting Office / Entity: </strong><span>{prDetails?.office_section || prDetails?.entity_name || 'N/A'}</span></div>
           <div><strong>Category: </strong><span>{prDetails?.category || items.find((item) => item.category)?.category || 'N/A'}</span></div>
-          <div><strong>Supplier: </strong><span>{supplier.company_name}</span></div>
+          <div><strong>Vendor: </strong><span>{supplier.company_name}</span></div>
           <div><strong>Selection Type: </strong><span>{isManualSelection ? 'Manual BAC Selection' : 'Category Match'}</span></div>
-          <div><strong>Supplier Contact: </strong><span>{supplier.contact_person || 'N/A'}</span></div>
-          <div><strong>Supplier Email: </strong><span>{supplier.email || 'N/A'}</span></div>
-          <div><strong>Supplier TIN: </strong><span>{supplier.tin || 'N/A'}</span></div>
+          <div><strong>Vendor Contact: </strong><span>{supplier.contact_person || 'N/A'}</span></div>
+          <div><strong>Vendor Email: </strong><span>{supplier.email || 'N/A'}</span></div>
+          <div><strong>Vendor TIN: </strong><span>{supplier.tin || 'N/A'}</span></div>
           <div><strong>Status: </strong><span className={`status-badge ${rfq?.rfq_no ? 'tone-success' : 'status-draft'}`}>{rfq?.status || 'Draft'}</span></div>
           <div><strong>Quotation No.: </strong><span>{rfq?.quotation_no || 'Not Yet Issued'}</span></div>
           {rfq?.rfq_no && (
@@ -1928,8 +1928,8 @@ const RFQPreparation = ({ prId, apiBase, supplier, prDetails, onBack }) => {
             <legend>Quotation Basis</legend>
             <div className="rfq-basis-options">
               {[
-                { value: 'LOT', title: 'Lot', text: 'Suppliers must quote every item, or they are disqualified. The award covers the whole lot.' },
-                { value: 'LINE', title: 'Per line item', text: 'Suppliers may quote one or more items. Each item is awarded on its own.' },
+                { value: 'LOT', title: 'Lot', text: 'Vendors must quote every item, or they are disqualified. The award covers the whole lot.' },
+                { value: 'LINE', title: 'Per line item', text: 'Vendors may quote one or more items. Each item is awarded on its own.' },
               ].map((option) => (
                 <label key={option.value} className={`rfq-basis-option${quotationBasis === option.value ? ' is-selected' : ''}`}>
                   <input
@@ -1950,7 +1950,7 @@ const RFQPreparation = ({ prId, apiBase, supplier, prDetails, onBack }) => {
 
           <div className="form-field rfq-info-notes">
             <label htmlFor="rfq-notes">Additional RFQ Notes <span className="rfq-info-optional">Optional</span></label>
-            <textarea id="rfq-notes" rows="4" value={additionalNotes} onChange={(event) => setAdditionalNotes(event.target.value)} placeholder="Terms, delivery notes, or instructions for the supplier" disabled={isSent} aria-describedby="rfq-notes-hint" />
+            <textarea id="rfq-notes" rows="4" value={additionalNotes} onChange={(event) => setAdditionalNotes(event.target.value)} placeholder="Terms, delivery notes, or instructions for the vendor" disabled={isSent} aria-describedby="rfq-notes-hint" />
             <p className="helper-text" id="rfq-notes-hint">Added to the RFQ and to the email sent with it.</p>
           </div>
         </div>
@@ -1970,7 +1970,7 @@ const RFQPreparation = ({ prId, apiBase, supplier, prDetails, onBack }) => {
         {items.length === 0 && <p>No requested items found.</p>}
       </div>
       <section className="card rfq-review-card rfq-email-card" aria-labelledby="rfq-email-heading">
-        <h2 id="rfq-email-heading"><Mail size={18} aria-hidden="true" /> Email to Supplier</h2>
+        <h2 id="rfq-email-heading"><Mail size={18} aria-hidden="true" /> Email to Vendor</h2>
         {isSent ? (
           <>
             <p className="helper-text">
@@ -2004,7 +2004,7 @@ const RFQPreparation = ({ prId, apiBase, supplier, prDetails, onBack }) => {
         {!isSent && (
           <>
             <button type="button" className="btn-secondary" onClick={() => persistRfq('save')} disabled={busy || !canPrepare}>{pendingAction === 'save' ? 'Saving...' : 'Save RFQ'}</button>
-            <button type="button" className="btn-primary" onClick={() => persistRfq('send')} disabled={busy || !rfq || !canPrepare || !supplier.email} title={!rfq ? 'Save the RFQ first' : undefined}>{pendingAction === 'send' ? 'Sending...' : 'Send RFQ to Supplier'}</button>
+            <button type="button" className="btn-primary" onClick={() => persistRfq('send')} disabled={busy || !rfq || !canPrepare || !supplier.email} title={!rfq ? 'Save the RFQ first' : undefined}>{pendingAction === 'send' ? 'Sending...' : 'Send RFQ to Vendor'}</button>
           </>
         )}
         {rfq?.id && rfq.status === 'draft' && !rfq.rfq_no && (
@@ -2020,7 +2020,7 @@ const RFQPreparation = ({ prId, apiBase, supplier, prDetails, onBack }) => {
           confirmLabel="Delete draft"
           busy={draftDeleteBusy}
           error={draftDeleteError}
-          consequence="The draft was never sent, so no supplier has it. It is hidden, not erased, and the deletion is recorded in the audit trail."
+          consequence="The draft was never sent, so no vendor has it. It is hidden, not erased, and the deletion is recorded in the audit trail."
           onConfirm={deleteDraft}
           onCancel={() => setDraftDeleteOpen(false)}
         >
@@ -2028,7 +2028,7 @@ const RFQPreparation = ({ prId, apiBase, supplier, prDetails, onBack }) => {
         </ReasonDialog>
       )}
       {!isSent && !rfq && (
-        <p className="helper-text">Save the RFQ to enable sending it to the supplier.</p>
+        <p className="helper-text">Save the RFQ to enable sending it to the vendor.</p>
       )}
       {previewUrl && (
         <div className="card rfq-review-card" style={{ marginTop: 20 }}>
@@ -2100,7 +2100,7 @@ const ProcurementGroup = ({ group, expanded, onToggle, apiBase, issuedFor, onSel
       setLoaded(true)
     } catch (err) {
       if (requestId !== requestRef.current) return
-      setSearchError(err.message || 'Supplier search failed')
+      setSearchError(err.message || 'Vendor search failed')
       if (!offset) setResults([])
     } finally {
       if (requestId === requestRef.current) setBusy(false)
@@ -2125,7 +2125,7 @@ const ProcurementGroup = ({ group, expanded, onToggle, apiBase, issuedFor, onSel
         <span className="procurement-group-chevron">{expanded ? <ChevronDown size={16} /> : <ChevronRight size={16} />}</span>
         <span className="procurement-group-title">{group.category}</span>
         <span className="procurement-group-count">
-          {group.item_count} Item{group.item_count !== 1 ? 's' : ''} &middot; {group.suppliers.length} matched supplier{group.suppliers.length !== 1 ? 's' : ''}
+          {group.item_count} Item{group.item_count !== 1 ? 's' : ''} &middot; {group.suppliers.length} matched vendor{group.suppliers.length !== 1 ? 's' : ''}
         </span>
       </button>
 
@@ -2140,13 +2140,13 @@ const ProcurementGroup = ({ group, expanded, onToggle, apiBase, issuedFor, onSel
             </ol>
           </div>
 
-          <div className="match-section-heading"><h3>Category-Matched Suppliers</h3></div>
+          <div className="match-section-heading"><h3>Category-Matched Vendors</h3></div>
           {group.suppliers.length > 0 && group.item_match_source === 'keyword' && (
             <p className="alert alert-info match-keyword-note" role="note">AI matching unavailable - showing keyword matches.</p>
           )}
           {group.suppliers.length === 0 ? (
             <div className="alert alert-info">
-              No eligible suppliers are registered under this category. Choose from <strong>Other Registered Suppliers</strong> or add an unregistered supplier below.
+              No eligible vendors are registered under this category. Choose from <strong>Other Registered Vendors</strong> or add an unregistered vendor below.
             </div>
           ) : (
             <div className="supplier-match-grid">
@@ -2215,7 +2215,7 @@ const ProcurementGroup = ({ group, expanded, onToggle, apiBase, issuedFor, onSel
                             </li>
                           ))}
                         </ul>
-                        <p className="helper-text">Advisory ranking only. Every supplier listed here is eligible; the BAC decides who receives an RFQ.</p>
+                        <p className="helper-text">Advisory ranking only. Every vendor listed here is eligible; the BAC decides who receives an RFQ.</p>
                       </details>
                     )}
                   </article>
@@ -2226,8 +2226,8 @@ const ProcurementGroup = ({ group, expanded, onToggle, apiBase, issuedFor, onSel
 
           {(group.excluded_suppliers || []).length > 0 && (
             <details className="match-excluded">
-              <summary>Excluded suppliers ({group.excluded_suppliers.length})</summary>
-              <p className="helper-text">Approved suppliers of this category that cannot receive a new RFQ until their documents are in order.</p>
+              <summary>Excluded vendors ({group.excluded_suppliers.length})</summary>
+              <p className="helper-text">Approved vendors of this category that cannot receive a new RFQ until their documents are in order.</p>
               <ul>
                 {group.excluded_suppliers.map((supplier) => (
                   <li key={supplier.id}>
@@ -2241,15 +2241,15 @@ const ProcurementGroup = ({ group, expanded, onToggle, apiBase, issuedFor, onSel
 
           <div className="match-section-divider" />
           <div className="match-section-heading">
-            <h3>Other Registered Suppliers</h3>
+            <h3>Other Registered Vendors</h3>
             <p className="helper-text">
-              Suppliers not registered under <strong>{group.category}</strong> whom the BAC knows can supply these items.
+              Vendors not registered under <strong>{group.category}</strong> whom the BAC knows can supply these items.
               Selecting one is recorded as a <strong>Manual BAC Selection</strong> for this group only.
             </p>
           </div>
-          <form className="other-supplier-search" onSubmit={runSearch} role="search" aria-label={`Other suppliers for ${group.category}`}>
+          <form className="other-supplier-search" onSubmit={runSearch} role="search" aria-label={`Other vendors for ${group.category}`}>
             <label className="form-field" style={{ flex: 1, margin: 0 }}>
-              <span>Search suppliers</span>
+              <span>Search vendors</span>
               <input
                 type="search"
                 value={query}
@@ -2259,7 +2259,7 @@ const ProcurementGroup = ({ group, expanded, onToggle, apiBase, issuedFor, onSel
             </label>
             <label className="other-supplier-toggle">
               <input type="checkbox" checked={includePending} onChange={(e) => setIncludePending(e.target.checked)} />
-              <span>Include suppliers not yet approved</span>
+              <span>Include vendors not yet approved</span>
             </label>
           </form>
           {searchError && <div className="alert alert-error" style={{ marginTop: 10 }}>{searchError}</div>}
@@ -2269,8 +2269,8 @@ const ProcurementGroup = ({ group, expanded, onToggle, apiBase, issuedFor, onSel
           {loaded && !searchError && (
             <p className="other-supplier-summary" aria-live="polite">
               {busy ? 'Searching…' : results.length === 0
-                ? (query.trim() ? `No other suppliers match "${query.trim()}".` : 'No other registered suppliers.')
-                : `${results.length}${hasMore ? '+' : ''} other supplier${results.length === 1 && !hasMore ? '' : 's'}${query.trim() ? ` matching "${query.trim()}"` : ''}`}
+                ? (query.trim() ? `No other vendors match "${query.trim()}".` : 'No other registered vendors.')
+                : `${results.length}${hasMore ? '+' : ''} other vendor${results.length === 1 && !hasMore ? '' : 's'}${query.trim() ? ` matching "${query.trim()}"` : ''}`}
             </p>
           )}
           {loaded && results.length > 0 && (
@@ -2300,10 +2300,10 @@ const ProcurementGroup = ({ group, expanded, onToggle, apiBase, issuedFor, onSel
                             type="button"
                             className="btn-sm btn-primary"
                             disabled={s.status !== 'Approved'}
-                            title={s.status !== 'Approved' ? 'Only approved suppliers can be selected.' : undefined}
+                            title={s.status !== 'Approved' ? 'Only approved vendors can be selected.' : undefined}
                             onClick={() => onSelectSupplier(s, group, 'manual_bac')}
                           >
-                            Select Supplier
+                            Select Vendor
                           </button>
                         )}
                       </div>
@@ -2313,7 +2313,7 @@ const ProcurementGroup = ({ group, expanded, onToggle, apiBase, issuedFor, onSel
               </div>
               {hasMore && (
                 <button type="button" className="btn-sm btn-secondary other-supplier-more" onClick={() => fetchOthers(fetched)} disabled={busy}>
-                  {busy ? 'Loading…' : 'Show more suppliers'}
+                  {busy ? 'Loading…' : 'Show more vendors'}
                 </button>
               )}
             </>
@@ -2321,12 +2321,12 @@ const ProcurementGroup = ({ group, expanded, onToggle, apiBase, issuedFor, onSel
 
           <div className="match-section-divider" />
           <div className="match-section-heading">
-            <h3>Manual / Unregistered Supplier</h3>
+            <h3>Manual / Unregistered Vendor</h3>
             <p className="helper-text">
-              Issue an RFQ to a supplier not registered in eProcure. The name is an internal reference for this PR and category group only and never appears on the RFQ PDF.
+              Issue an RFQ to a vendor not registered in eProcure. The name is an internal reference for this PR and category group only and never appears on the RFQ PDF.
             </p>
           </div>
-          <button type="button" className="btn-primary" onClick={() => onManualRfq(group)}>+ Add Unregistered Supplier</button>
+          <button type="button" className="btn-primary" onClick={() => onManualRfq(group)}>+ Add Unregistered Vendor</button>
         </div>
       )}
     </div>
@@ -2377,7 +2377,7 @@ const SupplierMatchingView = ({ prId, apiBase, onBack, focusCategory = '' }) => 
   // warning; the issue was already confirmed, so the confirm step is skipped.
   const createManualRfq = async ({ justification } = {}) => {
     const name = manualRfqName.trim()
-    if (!name) { setManualRfqError('Enter the supplier / company name.'); return }
+    if (!name) { setManualRfqError('Enter the vendor / company name.'); return }
     if (!manualRfqMode.trim()) { setManualRfqError('Enter a mode of procurement.'); return }
     if (!justification) {
       const confirmed = await confirm({
@@ -2427,7 +2427,7 @@ const SupplierMatchingView = ({ prId, apiBase, onBack, focusCategory = '' }) => 
   // prId); later refreshes go through reload(), which resets it up front.
   React.useEffect(() => {
     Promise.all([
-      apiFetch(`${apiBase}/api/pr/${prId}/supplier-match/`).then((r) => { if (!r.ok) throw new Error('Failed to load supplier matches'); return r.json() }),
+      apiFetch(`${apiBase}/api/pr/${prId}/supplier-match/`).then((r) => { if (!r.ok) throw new Error('Failed to load vendor matches'); return r.json() }),
       apiFetch(`${apiBase}/api/pr/${prId}/details/`).then((r) => { if (!r.ok) throw new Error('Failed to load Purchase Request details'); return r.json() }),
       apiFetch(`${apiBase}/api/pr/${prId}/rfq/`)
         .then((r) => r.ok ? r.json() : { rfqs: [] })
@@ -2487,7 +2487,7 @@ const SupplierMatchingView = ({ prId, apiBase, onBack, focusCategory = '' }) => 
       <WorkflowStepper current="matching" />
 
       <div className="supplier-header" style={{ marginTop: 20 }}>
-        <h1>Supplier Matching</h1>
+        <h1>Vendor Matching</h1>
         <p>
           Purchase Request <strong>#{data?.pr?.pr_no || prDetails?.pr_no || prId}</strong>
           {data && <> &mdash; {data.item_count} Item{data.item_count !== 1 ? 's' : ''}, {data.category_count} Procurement {data.category_count === 1 ? 'Category' : 'Categories'}</>}
@@ -2522,7 +2522,7 @@ const SupplierMatchingView = ({ prId, apiBase, onBack, focusCategory = '' }) => 
         <>
           {uncategorized.length > 0 && (
             <div className="alert alert-warning" style={{ marginBottom: 16 }}>
-              <strong>Category Required.</strong> {uncategorized.length} item{uncategorized.length !== 1 ? 's have' : ' has'} no procurement category and cannot proceed to category-based supplier matching:
+              <strong>Category Required.</strong> {uncategorized.length} item{uncategorized.length !== 1 ? 's have' : ' has'} no procurement category and cannot proceed to category-based vendor matching:
               <ul style={{ margin: '6px 0 8px', paddingLeft: 20 }}>
                 {uncategorized.map((it) => <li key={it.id}>{it.item_description || 'N/A'}</li>)}
               </ul>
@@ -2554,13 +2554,13 @@ const SupplierMatchingView = ({ prId, apiBase, onBack, focusCategory = '' }) => 
       {manualRfqGroup && (
         <Modal labelledBy="manual-rfq-title" onClose={() => setManualRfqGroup(null)} dismissible={!manualRfqBusy}>
             <div className="modal-header">
-              <h3 id="manual-rfq-title">Add Unregistered Supplier — {manualRfqGroup.category}</h3>
+              <h3 id="manual-rfq-title">Add Unregistered Vendor — {manualRfqGroup.category}</h3>
               <button type="button" className="modal-close" onClick={() => setManualRfqGroup(null)} aria-label="Close" disabled={manualRfqBusy}>×</button>
             </div>
             <div className="modal-body">
               {manualRfqError && <div className="alert alert-error" style={{ marginBottom: 10 }}>{manualRfqError}</div>}
               <label className="form-field">
-                <span>Company / Supplier Name *</span>
+                <span>Company / Vendor Name *</span>
                 <input type="text" value={manualRfqName} onChange={(e) => setManualRfqName(e.target.value)} placeholder="e.g. Juan's Aircon Services" autoFocus />
               </label>
               <label className="form-field">
@@ -2630,8 +2630,8 @@ const UnmatchedPurchaseRequests = ({ apiBase, onContinue }) => {
     <div className="supplier-section">
       <WorkflowStepper current="matching" />
       <div className="supplier-header" style={{ marginTop: 20 }}>
-        <h1>Supplier Matching</h1>
-        <p>Continue matching an existing Purchase Request with registered suppliers.</p>
+        <h1>Vendor Matching</h1>
+        <p>Continue matching an existing Purchase Request with registered vendors.</p>
       </div>
       {error && <div className="alert alert-error">{error}</div>}
       <div className="admin-checklist unmatched-pr-section">
@@ -2744,7 +2744,7 @@ const PRResponsesView = ({ group, onBack, onOpenRfq, onView, onExport, exporting
         <ChevronLeft size={14} aria-hidden="true" /> Back to RFQ Management
       </button>
       <div className="supplier-header">
-        <h1>Supplier Responses · {pr.pr_no}</h1>
+        <h1>Vendor Responses · {pr.pr_no}</h1>
         <p>{pr.category || 'Category not assigned'}</p>
       </div>
 
@@ -2759,7 +2759,7 @@ const PRResponsesView = ({ group, onBack, onOpenRfq, onView, onExport, exporting
       </div>
 
       {responded.length === 0 ? (
-        <div className="empty-state"><Clock size={48} /><h3>No responses yet</h3><p>No supplier responses have been received yet.</p></div>
+        <div className="empty-state"><Clock size={48} /><h3>No responses yet</h3><p>No vendor responses have been received yet.</p></div>
       ) : (
         <div className="rfq-mgmt-response-list">
           {responded.map((rfq) => (
@@ -2772,7 +2772,7 @@ const PRResponsesView = ({ group, onBack, onOpenRfq, onView, onExport, exporting
                 {rfq.submitted_at && <p className="supplier-subtext">Submitted: {new Date(rfq.submitted_at).toLocaleString()}</p>}
               </div>
               <div className="rfq-mgmt-row-actions">
-                <button type="button" className="btn-sm btn-primary" onClick={() => onView(rfq.submitted_pdf_url, `Supplier Submitted RFQ · ${rfq.rfq_no}`)}>View Response</button>
+                <button type="button" className="btn-sm btn-primary" onClick={() => onView(rfq.submitted_pdf_url, `Vendor Submitted RFQ · ${rfq.rfq_no}`)}>View Response</button>
                 <a className="btn-sm btn-secondary" href={rfq.submitted_pdf_url} download target="_blank" rel="noreferrer"><Download size={13} /> Download</a>
                 <button type="button" className="btn-sm btn-secondary" onClick={() => onOpenRfq(rfq)}>RFQ Details</button>
               </div>
@@ -2859,7 +2859,7 @@ const RFQDetailView = ({ group, rfq, onBack, onView }) => {
       </div>
 
       <div className="card rfq-review-card">
-        <h2>Supplier</h2>
+        <h2>Vendor</h2>
         <div className="detail-grid">
           <div><strong>Company Name: </strong><span>{supplier.company_name}</span></div>
           <div><strong>Contact Person: </strong><span>{supplier.contact_person || '—'}</span></div>
@@ -2875,7 +2875,7 @@ const RFQDetailView = ({ group, rfq, onBack, onView }) => {
         <div className="rfq-mgmt-doc-row">
           <div>
             <strong>Generated RFQ</strong>
-            <p className="supplier-subtext">System-generated RFQ issued to the supplier.</p>
+            <p className="supplier-subtext">System-generated RFQ issued to the vendor.</p>
           </div>
           <div className="rfq-mgmt-row-actions">
             {rfq.generated_pdf_url ? (
@@ -2888,8 +2888,8 @@ const RFQDetailView = ({ group, rfq, onBack, onView }) => {
         </div>
         <div className="rfq-mgmt-doc-row">
           <div>
-            <strong>Supplier Submitted RFQ</strong>
-            <p className="supplier-subtext">Completed, signed RFQ uploaded by the supplier. Stored separately from the generated RFQ.</p>
+            <strong>Vendor Submitted RFQ</strong>
+            <p className="supplier-subtext">Completed, signed RFQ uploaded by the vendor. Stored separately from the generated RFQ.</p>
             {rfq.submitted_pdf_url && (
               <p className="supplier-subtext">
                 {rfq.submitted_filename ? `${rfq.submitted_filename} · ` : ''}
@@ -2900,7 +2900,7 @@ const RFQDetailView = ({ group, rfq, onBack, onView }) => {
           <div className="rfq-mgmt-row-actions">
             {rfq.submitted_pdf_url ? (
               <>
-                <button type="button" className="btn-sm btn-primary" onClick={() => onView(rfq.submitted_pdf_url, `Supplier Submitted RFQ · ${rfq.rfq_no}`)}>View</button>
+                <button type="button" className="btn-sm btn-primary" onClick={() => onView(rfq.submitted_pdf_url, `Vendor Submitted RFQ · ${rfq.rfq_no}`)}>View</button>
                 <a className="btn-sm btn-secondary" href={rfq.submitted_pdf_url} download target="_blank" rel="noreferrer"><Download size={13} /> Download</a>
               </>
             ) : <span className="supplier-subtext">Not yet submitted</span>}
@@ -2966,7 +2966,7 @@ const ManualRFQsView = ({ apiBaseUrl, embedded = false }) => {
     }
   }
 
-  const intro = 'RFQs issued to unregistered suppliers. The supplier name is an internal reference and is not printed on the RFQ PDF. Re-download uses the same quotation number.'
+  const intro = 'RFQs issued to unregistered vendors. The vendor name is an internal reference and is not printed on the RFQ PDF. Re-download uses the same quotation number.'
   return (
     <div className={embedded ? 'manual-rfq-panel' : 'supplier-section'}>
       {embedded ? <p className="supplier-subtext manual-rfq-intro">{intro}</p> : (
@@ -2982,7 +2982,7 @@ const ManualRFQsView = ({ apiBaseUrl, embedded = false }) => {
         onSubmit={(e) => { e.preventDefault(); load(search.trim()) }}
       >
         <label className="form-field" style={{ flex: 1, margin: 0 }}>
-          <span>Search by supplier name, PR number or quotation number</span>
+          <span>Search by vendor name, PR number or quotation number</span>
           <input type="text" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="e.g. Juan's, 2026-09-001, 2026-021" />
         </label>
         <button type="submit" className="btn-primary" disabled={loading}>{loading ? 'Searching…' : 'Search'}</button>
@@ -2997,7 +2997,7 @@ const ManualRFQsView = ({ apiBaseUrl, embedded = false }) => {
         <div className="skeleton-stack">{[1, 2, 3].map((n) => <div key={n} className="skeleton-line" style={{ height: 90 }} />)}</div>
       ) : rfqs.length === 0 ? (
         <div className="supplier-match-empty">
-          {activeSearch ? 'No manual RFQs match your search.' : 'No manual RFQs yet. Create one from Supplier Matching by choosing Manual / Unregistered Supplier.'}
+          {activeSearch ? 'No manual RFQs match your search.' : 'No manual RFQs yet. Create one from Vendor Matching by choosing Manual / Unregistered Vendor.'}
         </div>
       ) : (
         <div className="supplier-match-grid">
@@ -3034,7 +3034,7 @@ const ManualRFQsView = ({ apiBaseUrl, embedded = false }) => {
             <div className="modal-body">
               <ProcurementStepper status={openRfq.status} label={`Progress of ${openRfq.rfq_no}`} />
               <div className="detail-grid">
-                <div><strong>Supplier: </strong><span>{openRfq.manual_supplier_name || openRfq.supplier_name}</span></div>
+                <div><strong>Vendor: </strong><span>{openRfq.manual_supplier_name || openRfq.supplier_name}</span></div>
                 <div><strong>Type: </strong><span>Manual / Unregistered</span></div>
                 <div><strong>PR No.: </strong><span>{openRfq.purchase_request?.pr_no || `PR-${openRfq.purchase_request?.id}`}</span></div>
                 <div><strong>Quotation No.: </strong><span>{openRfq.quotation_no}</span></div>
@@ -3055,7 +3055,7 @@ const ManualRFQsView = ({ apiBaseUrl, embedded = false }) => {
 
               <div style={{ marginTop: 14 }}>
                 <label className="form-field">
-                  <span>{openRfq.has_response ? 'Replace completed RFQ (PDF only)' : 'Upload completed RFQ returned by the supplier (PDF only)'}</span>
+                  <span>{openRfq.has_response ? 'Replace completed RFQ (PDF only)' : 'Upload completed RFQ returned by the vendor (PDF only)'}</span>
                   <input
                     type="file"
                     accept={acceptAttr(UPLOAD_KINDS.COMPLETED_RFQ)}
@@ -3086,7 +3086,7 @@ const ManualRFQsView = ({ apiBaseUrl, embedded = false }) => {
 }
 
 const RFQ_VIEWS = [
-  ['registered', 'Registered suppliers'],
+  ['registered', 'Registered vendors'],
   ['manual', 'Manual RFQs'],
 ]
 
@@ -3189,7 +3189,7 @@ const AdminRFQManagement = ({ apiBaseUrl, initialView = 'registered' }) => {
       <>
         <div className="supplier-header">
           <h1>RFQs and responses</h1>
-          <p>RFQs grouped by Purchase Request. See how many suppliers were sent an RFQ for each PR and which have responded. Manual RFQs to unregistered suppliers have their own tab.</p>
+          <p>RFQs grouped by Purchase Request. See how many vendors were sent an RFQ for each PR and which have responded. Manual RFQs to unregistered vendors have their own tab.</p>
         </div>
 
         <div className="rfq-view-tabs" role="tablist" aria-label="RFQs">
@@ -3221,7 +3221,7 @@ const AdminRFQManagement = ({ apiBaseUrl, initialView = 'registered' }) => {
           <div className="rfq-mgmt-toolbar-right">
             <div className="rfq-mgmt-search">
               <Search size={14} />
-              <input type="search" value={searchInput} onChange={(event) => setSearchInput(event.target.value)} placeholder="Search PR no, RFQ no, or supplier" />
+              <input type="search" value={searchInput} onChange={(event) => setSearchInput(event.target.value)} placeholder="Search PR no, RFQ no, or vendor" />
             </div>
             <select className="rfq-mgmt-sort" value={sort} onChange={(event) => setSort(event.target.value)} aria-label="Sort Purchase Requests">
               {RFQ_MGMT_SORTS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
@@ -3301,7 +3301,7 @@ const AdminRFQManagement = ({ apiBaseUrl, initialView = 'registered' }) => {
                           <div className="table-shell" tabIndex={0} role="region" aria-label={`RFQs for ${catGroup.category}`}>
                             <table className="enterprise-table">
                               <thead>
-                                <tr><th>Supplier</th><th>Quotation No.</th><th>Sent</th><th>Received</th><th>Status</th><th>Actions</th></tr>
+                                <tr><th>Vendor</th><th>Quotation No.</th><th>Sent</th><th>Received</th><th>Status</th><th>Actions</th></tr>
                               </thead>
                               <tbody>
                                 {catGroup.rfqs.map((rfq) => {
@@ -3326,7 +3326,7 @@ const AdminRFQManagement = ({ apiBaseUrl, initialView = 'registered' }) => {
                                           )}
                                           {rfq.submitted_pdf_url ? (
                                             <>
-                                              <button type="button" className="btn-sm btn-primary" onClick={() => openDocument(rfq.submitted_pdf_url, `Supplier Submitted RFQ · ${rfq.rfq_no}`)}>View Response</button>
+                                              <button type="button" className="btn-sm btn-primary" onClick={() => openDocument(rfq.submitted_pdf_url, `Vendor Submitted RFQ · ${rfq.rfq_no}`)}>View Response</button>
                                               <a className="btn-sm btn-secondary" href={rfq.submitted_pdf_url} download target="_blank" rel="noreferrer"><Download size={13} /> Download</a>
                                             </>
                                           ) : (
@@ -3367,18 +3367,18 @@ const AdminRFQManagement = ({ apiBaseUrl, initialView = 'registered' }) => {
 // What each supplier decision means for the supplier, stated before it is made.
 const SUPPLIER_DECISION_COPY = {
   Approved: {
-    title: 'Approve Supplier',
-    consequence: 'The supplier gains access to procurement opportunities, RFQs and quotations, and can be matched to Purchase Requests in its categories.',
+    title: 'Approve Vendor',
+    consequence: 'The vendor gains access to procurement opportunities, RFQs and quotations, and can be matched to Purchase Requests in its categories.',
     confirmLabel: 'Confirm Approval',
   },
   Rejected: {
-    title: 'Reject Supplier',
-    consequence: 'The supplier loses access to opportunities, RFQs and quotations, and sees your remarks. To be reconsidered they must contact the BAC.',
+    title: 'Reject Vendor',
+    consequence: 'The vendor loses access to opportunities, RFQs and quotations, and sees your remarks. To be reconsidered they must contact the BAC.',
     confirmLabel: 'Confirm Rejection',
   },
   'For Compliance': {
     title: 'Request Additional Documents',
-    consequence: 'The supplier is asked to resubmit documents and stays locked out of procurement until the BAC approves them again.',
+    consequence: 'The vendor is asked to resubmit documents and stays locked out of procurement until the BAC approves them again.',
     confirmLabel: 'Confirm Request',
   },
 }
@@ -3387,10 +3387,10 @@ const ADMIN_TAB_LABELS = {
   dashboard: 'Dashboard',
   'pr-monitoring': 'Purchase Requests',
   'assign-categories': 'Assign categories',
-  'supplier-matching': 'Supplier matching',
+  'supplier-matching': 'Vendor matching',
   'rfq-responses': 'RFQs and responses',
   'manual-rfqs': 'Manual RFQs',
-  suppliers: 'Suppliers',
+  suppliers: 'Vendors',
   'buyer-accounts': 'End user accounts',
   'pr-numbering-settings': 'PR numbering',
   'pr-notification-settings': 'Email notifications',
@@ -3693,13 +3693,13 @@ const Admin = () => {
     try {
       const res = await apiFetch(`${apiBaseUrl.replace(/\/$/, '')}/api/suppliers/`)
       if (!res.ok) {
-        throw new Error('Failed to load supplier registrations')
+        throw new Error('Failed to load vendor registrations')
       }
       const data = await res.json()
       setSupplierRegistrations(Array.isArray(data) ? data : [])
     } catch (error) {
       console.error(error)
-      setSupplierError(error?.message || 'Failed to load supplier registrations')
+      setSupplierError(error?.message || 'Failed to load vendor registrations')
     } finally {
       setSupplierLoading(false)
     }
@@ -3830,7 +3830,7 @@ const Admin = () => {
     try {
       const res = await apiFetch(`${apiBaseUrl.replace(/\/$/, '')}/api/suppliers/${supplierId}/profile/`)
       if (!res.ok) {
-        throw new Error('Failed to load supplier details')
+        throw new Error('Failed to load vendor details')
       }
       const payload = await res.json()
       setSupplierDetails((prev) => ({ ...prev, [supplierId]: payload }))
@@ -3860,7 +3860,7 @@ const Admin = () => {
       // Ignore a late response for a review that was closed or switched.
       if (reviewRequestRef.current === supplier.id) setSelectedSupplierDetails(payload)
     } catch (error) {
-      if (!cached && reviewRequestRef.current === supplier.id) setSupplierError(error?.message || 'Failed to load supplier details')
+      if (!cached && reviewRequestRef.current === supplier.id) setSupplierError(error?.message || 'Failed to load vendor details')
     }
   }
 
@@ -3933,12 +3933,12 @@ const Admin = () => {
       setSupplierError('')
       setReviewAction(null)
       refreshSupplierReview(supplierId)
-      const supplierName = supplierRegistrations.find((item) => item.id === supplierId)?.company_name || 'Supplier'
+      const supplierName = supplierRegistrations.find((item) => item.id === supplierId)?.company_name || 'Vendor'
       // approval_email_sent is only true/false on a fresh approval.
       if (payload?.approval_email_sent === true) {
         toast.success(`${supplierName} approved. An approval email was sent to ${payload.email}.`)
       } else if (payload?.approval_email_sent === false) {
-        toast.error(`${supplierName} approved, but the approval email to ${payload.email || 'the supplier'} could not be sent. Check the email settings on the server.`)
+        toast.error(`${supplierName} approved, but the approval email to ${payload.email || 'the vendor'} could not be sent. Check the email settings on the server.`)
       } else {
         toast.success(`${supplierName} marked ${nextStatus}.`)
       }
@@ -3990,7 +3990,7 @@ const Admin = () => {
     const supplier = supplierRegistrations.find((item) => item.id === supplierId) || selectedSupplierDetails
     // Every decision is written fresh in its dialog.
     setReviewRemarks('')
-    setReviewAction({ supplierId, nextStatus, actionName, companyName: supplier?.company_name || 'this supplier' })
+    setReviewAction({ supplierId, nextStatus, actionName, companyName: supplier?.company_name || 'this vendor' })
     setSupplierError('')
   }
 
@@ -4008,22 +4008,44 @@ const Admin = () => {
     setDocumentReviewDrafts((current) => ({ ...current, [documentId]: draft }))
   }
 
-  // Verify only when every declared field is marked Match (the server checks too).
-  const documentVerifyBlocker = (document) => {
+  // The BAC checks the document once and verifies it: only a detail marked
+  // Doesn't match stands in the way.
+  const mismatchedFields = (document) => {
     const spec = selectedSupplierDetails?.document_fields?.[document.doc_type]
-    const unmatched = unmatchedFields(spec, document, documentReviewDrafts[document.id])
-    return unmatched.length ? `Mark every detail as Match first: ${unmatched.map((field) => field.label).join(', ')}.` : ''
+    const checks = effectiveChecks(document, documentReviewDrafts[document.id])
+    return checkedFields(spec, document).filter((field) => checks[field.key]?.result === 'mismatch')
+  }
+
+  const documentVerifyBlocker = (document) => {
+    const mismatched = mismatchedFields(document)
+    return mismatched.length
+      ? `Marked Doesn't match: ${mismatched.map((field) => field.label).join(', ')}. Clear it to verify, or reject the document.`
+      : ''
+  }
+
+  // Verifying records every declared detail as matching the file (the server
+  // keeps that per-field record and still requires it).
+  const verifyDocument = (document) => {
+    const spec = selectedSupplierDetails?.document_fields?.[document.doc_type]
+    const draft = documentReviewDrafts[document.id]
+    const checks = effectiveChecks(document, draft)
+    const unmatched = unmatchedFields(spec, document, draft)
+    if (unmatched.length) {
+      const fieldChecks = { ...(draft?.field_checks || {}) }
+      unmatched.forEach((field) => {
+        fieldChecks[field.key] = { note: checks[field.key]?.note || '', ...fieldChecks[field.key], result: 'match' }
+      })
+      updateDocumentReview(document.id, { ...draft, field_checks: fieldChecks })
+    }
+    handleDocumentStatusChange(document.id, 'Verified')
   }
 
   // Reject only after the comparison found a detail that does not match the
   // file (documents uploaded before details were required have none).
   const documentRejectBlocker = (document) => {
     const spec = selectedSupplierDetails?.document_fields?.[document.doc_type]
-    const fields = checkedFields(spec, document)
-    if (fields.length === 0) return ''
-    const checks = effectiveChecks(document, documentReviewDrafts[document.id])
-    return fields.some((field) => checks[field.key]?.result === 'mismatch')
-      ? '' : 'Mark the detail that does not match the document before rejecting it.'
+    if (checkedFields(spec, document).length === 0) return ''
+    return mismatchedFields(document).length ? '' : 'Mark the detail that does not match the document before rejecting it.'
   }
 
   // The registration is decided on its reviewed documents: approve once every
@@ -4082,17 +4104,17 @@ const Admin = () => {
       || (selectedSupplierDetails?.id === supplierId ? selectedSupplierDetails : null)
     setSupplierError('')
     setSupplierDeleteError('')
-    setSupplierDeleteConfirm({ id: supplierId, companyName: supplier?.company_name || 'this supplier' })
+    setSupplierDeleteConfirm({ id: supplierId, companyName: supplier?.company_name || 'this vendor' })
   }
 
   const loadDeletedSuppliers = React.useCallback(async () => {
     try {
       const res = await apiFetch(`${apiBaseUrl.replace(/\/$/, '')}/api/suppliers/?show_deleted=1`)
-      if (!res.ok) throw new Error('Failed to load deleted suppliers')
+      if (!res.ok) throw new Error('Failed to load deleted vendors')
       const data = await res.json()
       setDeletedSuppliers(Array.isArray(data) ? data.filter((item) => item.is_deleted) : [])
     } catch (error) {
-      setSupplierError(error?.message || 'Failed to load deleted suppliers')
+      setSupplierError(error?.message || 'Failed to load deleted vendors')
     }
   }, [apiBaseUrl])
 
@@ -4117,8 +4139,8 @@ const Admin = () => {
         body: JSON.stringify({ reason }),
       })
       const payload = await res.json().catch(() => ({}))
-      if (!res.ok) throw new Error(payload?.message || `Could not ${mode} the supplier.`)
-      const name = supplier.company_name || 'The supplier'
+      if (!res.ok) throw new Error(payload?.message || `Could not ${mode} the vendor.`)
+      const name = supplier.company_name || 'The vendor'
       if (mode === 'restore') {
         setDeletedSuppliers((prev) => prev.filter((item) => item.id !== supplier.id))
         loadSupplierRegistrations()
@@ -4138,7 +4160,7 @@ const Admin = () => {
       }
       setSupplierStatusAction(null)
     } catch (error) {
-      setSupplierStatusError(error?.message || `Could not ${mode} the supplier.`)
+      setSupplierStatusError(error?.message || `Could not ${mode} the vendor.`)
     } finally {
       setSupplierStatusBusy(false)
     }
@@ -4155,7 +4177,7 @@ const Admin = () => {
       })
       if (!res.ok) {
         const payload = await res.json().catch(() => null)
-        throw new Error(payload?.message || 'Failed to delete supplier account')
+        throw new Error(payload?.message || 'Failed to delete vendor account')
       }
       const removed = supplierRegistrations.find((item) => item.id === supplierId)
       if (removed) {
@@ -4164,7 +4186,7 @@ const Admin = () => {
           deleted_by: accountUser?.username || '', needs_attention: false,
         }])
       }
-      toast.success(`${removed?.company_name || 'The supplier'} is deleted. Turn on "Show deleted" to see or restore it.`)
+      toast.success(`${removed?.company_name || 'The vendor'} is deleted. Turn on "Show deleted" to see or restore it.`)
       setSupplierRegistrations((prev) => prev.filter((item) => item.id !== supplierId))
       setSupplierDetails((prev) => {
         if (!prev[supplierId]) return prev
@@ -4178,7 +4200,7 @@ const Admin = () => {
       }
       setSupplierDeleteConfirm(null)
     } catch (error) {
-      setSupplierDeleteError(error?.message || 'Failed to delete supplier account')
+      setSupplierDeleteError(error?.message || 'Failed to delete vendor account')
     } finally {
       setSupplierDeletingId(null)
     }
@@ -4747,7 +4769,7 @@ const Admin = () => {
     date_to: prDateRange.to,
   })
   const handleExportSuppliers = () => runExport(
-    `/api/admin/export/suppliers/${supplierFilterQuery()}`, 'suppliers.csv', setExportingSuppliers,
+    `/api/admin/export/suppliers/${supplierFilterQuery()}`, 'vendors.csv', setExportingSuppliers,
   )
   const handleExportSupplierChangeLog = () => runExport(
     `/api/admin/export/supplier-change-log/${supplierFilterQuery()}`, 'supplier_change_log.csv', setExportingSuppliers,
@@ -4784,7 +4806,7 @@ const Admin = () => {
   )
 
   const handleSelectMatchedSupplier = (card) => {
-    const name = card?.supplier?.company_name || card?.supplier?.name || 'supplier'
+    const name = card?.supplier?.company_name || card?.supplier?.name || 'vendor'
     toast.info(`Selected ${name} for ${card.prNo}.`)
   }
 
@@ -4808,9 +4830,9 @@ const Admin = () => {
     })),
     ...supplierRegistrations.map((supplier) => ({
       id: `supplier-${supplier.id}`,
-      group: 'Suppliers',
+      group: 'Vendors',
       kind: 'supplier',
-      label: supplier.company_name || 'Unnamed supplier',
+      label: supplier.company_name || 'Unnamed vendor',
       detail: supplier.email || '',
       meta: supplier.status || '',
       keywords: (supplier.categories || []).join(' '),
@@ -4827,10 +4849,10 @@ const Admin = () => {
   const expiringDocuments = dashboardStats?.expiring_documents || { documents: [], expiring_count: 0, expired_count: 0 }
   const queueRows = [
     { key: 'pr', count: unnumberedPrRecords.length, one: 'Purchase Request needs a PR number', many: 'Purchase Requests need a PR number', hint: 'Review each request and assign its number.', clear: 'Every Purchase Request has a PR number.', action: 'Review PRs', tab: 'pr-monitoring' },
-    { key: 'post', count: readyToPost, one: 'matched request is ready to post', many: 'matched requests are ready to post', hint: 'Suppliers see a PR only once it is posted.', clear: 'No matched request is waiting to be posted.', action: 'Post PRs', tab: 'pr-monitoring' },
-    { key: 'supplier', count: dashboardBreakdowns.suppliersAwaitingReview, one: 'supplier is waiting for evaluation', many: 'suppliers are waiting for evaluation', hint: 'Pending Review, For Compliance, or profile changes to review.', clear: 'No supplier registrations are waiting.', action: 'Evaluate suppliers', tab: 'suppliers' },
-    { key: 'documents', count: expiringDocuments.documents.length, one: 'supplier document expires within 30 days or has expired', many: 'supplier documents expire within 30 days or have expired', hint: 'An expired required document keeps the supplier out of matching and new RFQs until a renewal is verified.', clear: 'No supplier document expires in the next 30 days.', action: 'View suppliers', tab: 'suppliers' },
-    { key: 'rfq', count: dashboardBreakdowns.rfqAwaiting, one: 'RFQ is still awaiting a quotation', many: 'RFQs are still awaiting a quotation', hint: 'Sent to suppliers, no quotation uploaded yet.', clear: 'Every RFQ sent has a quotation.', action: 'Open RFQs', tab: 'rfq-responses' },
+    { key: 'post', count: readyToPost, one: 'matched request is ready to post', many: 'matched requests are ready to post', hint: 'Vendors see a PR only once it is posted.', clear: 'No matched request is waiting to be posted.', action: 'Post PRs', tab: 'pr-monitoring' },
+    { key: 'supplier', count: dashboardBreakdowns.suppliersAwaitingReview, one: 'vendor is waiting for evaluation', many: 'vendors are waiting for evaluation', hint: 'Pending Review, For Compliance, or profile changes to review.', clear: 'No vendor registrations are waiting.', action: 'Evaluate vendors', tab: 'suppliers' },
+    { key: 'documents', count: expiringDocuments.documents.length, one: 'vendor document expires within 30 days or has expired', many: 'vendor documents expire within 30 days or have expired', hint: 'An expired required document keeps the vendor out of matching and new RFQs until a renewal is verified.', clear: 'No vendor document expires in the next 30 days.', action: 'View vendors', tab: 'suppliers' },
+    { key: 'rfq', count: dashboardBreakdowns.rfqAwaiting, one: 'RFQ is still awaiting a quotation', many: 'RFQs are still awaiting a quotation', hint: 'Sent to vendors, no quotation uploaded yet.', clear: 'Every RFQ sent has a quotation.', action: 'Open RFQs', tab: 'rfq-responses' },
   ]
   const lead = queueRows.find((row) => row.count > 0)
   let headline = 'Nothing is waiting on the BAC.'
@@ -4928,7 +4950,7 @@ const Admin = () => {
               <section className="dash-expiring" aria-labelledby="dash-expiring-title">
                 <h2 id="dash-expiring-title">Documents expiring in 30 days</h2>
                 <p className="supplier-subtext">
-                  {expiringDocuments.expiring_count} expiring soon, {expiringDocuments.expired_count} already expired. Verified documents of approved suppliers, soonest first.
+                  {expiringDocuments.expiring_count} expiring soon, {expiringDocuments.expired_count} already expired. Verified documents of approved vendors, soonest first.
                 </p>
                 <ul className="dash-expiring-list">
                   {expiringDocuments.documents.map((row) => (
@@ -4954,7 +4976,7 @@ const Admin = () => {
             <section className="dash-report" aria-labelledby="dash-report-title">
               <div className="dash-report-text">
                 <h2 id="dash-report-title">Procurement summary</h2>
-                <p>A printable PDF of Purchase Requests, RFQs and responses, timeliness, suppliers and items for review in a period.</p>
+                <p>A printable PDF of Purchase Requests, RFQs and responses, timeliness, vendors and items for review in a period.</p>
               </div>
               <div className="data-toolbar dash-report-controls">
                 <DateRangeFields label="Period" value={summaryRange} onChange={setSummaryRange} />
@@ -4983,7 +5005,7 @@ const Admin = () => {
                     unnumberedPrRecords.length ? `${unnumberedPrRecords.length} need a PR number` : 'Submitted or in review',
                     'Matched, not posted',
                     'Posted, no RFQ sent',
-                    dashboardBreakdowns.rfqAwaiting ? `${dashboardBreakdowns.rfqAwaiting} RFQs awaiting a quotation` : 'RFQs out to suppliers',
+                    dashboardBreakdowns.rfqAwaiting ? `${dashboardBreakdowns.rfqAwaiting} RFQs awaiting a quotation` : 'RFQs out to vendors',
                   ]}
                   onSelectStage={() => goTo('pr-monitoring')}
                 />
@@ -5039,7 +5061,7 @@ const Admin = () => {
                 )}
               </section>
 
-              <aside className="dash-side" aria-label="Suppliers and key figures">
+              <aside className="dash-side" aria-label="Vendors and key figures">
                 {dashboardLoading && !dashboardStats ? (
                   <ul className="kpi-grid" aria-busy="true" aria-label="Key figures loading">
                     {Array.from({ length: 4 }, (_, index) => <li key={index} className="kpi-tile"><SkeletonRows count={2} /></li>)}
@@ -5047,7 +5069,7 @@ const Admin = () => {
                 ) : (
                   <ul className="kpi-grid" aria-label="Key figures">
                     <KpiTile icon={ClipboardList} label="Purchase Requests" value={dashboardStats?.total_purchase_requests} unit={pluralUnit(dashboardStats?.total_purchase_requests, 'PR')} zeroHint="No Purchase Requests submitted yet." hint={`${unnumberedPrRecords.length} awaiting a PR number`} />
-                    <KpiTile icon={Store} label="Registered suppliers" value={dashboardStats?.total_suppliers} unit={pluralUnit(dashboardStats?.total_suppliers, 'supplier')} zeroHint="No supplier registrations yet." hint={`${dashboardBreakdowns.approvedSuppliers} approved`} />
+                    <KpiTile icon={Store} label="Registered vendors" value={dashboardStats?.total_suppliers} unit={pluralUnit(dashboardStats?.total_suppliers, 'vendor')} zeroHint="No vendor registrations yet." hint={`${dashboardBreakdowns.approvedSuppliers} approved`} />
                     <KpiTile icon={Send} label="RFQs sent" value={dashboardBreakdowns.rfq.total_sent} unit={pluralUnit(dashboardBreakdowns.rfq.total_sent, 'RFQ')} zeroHint="No RFQs issued yet." hint={`${dashboardBreakdowns.rfq.with_response} with a quotation`} />
                     <KpiTile icon={TrendingUp} label="RFQ response rate" value={`${dashboardBreakdowns.responseRate}`} unit="%" zeroHint={dashboardBreakdowns.rfq.total_sent ? 'No quotations received yet.' : 'Available once RFQs are sent.'} hint={`${dashboardBreakdowns.rfq.with_response} of ${dashboardBreakdowns.rfq.total_sent} RFQs answered`} />
                   </ul>
@@ -5055,11 +5077,11 @@ const Admin = () => {
 
                 <section className="dash-side-block" aria-labelledby="dash-recent-sup-title">
                   <div className="dash-section-head">
-                    <h2 id="dash-recent-sup-title">Recent supplier registrations</h2>
+                    <h2 id="dash-recent-sup-title">Recent vendor registrations</h2>
                     <button type="button" className="btn-sm btn-outline" onClick={() => goTo('suppliers')}>Manage</button>
                   </div>
                   {supplierLoading && supplierRegistrations.length === 0 ? <SkeletonRows count={4} /> : supplierRegistrations.length === 0 ? (
-                    <div className="dashboard-empty-state"><Users size={18} aria-hidden="true" /><span>No supplier registrations found.</span></div>
+                    <div className="dashboard-empty-state"><Users size={18} aria-hidden="true" /><span>No vendor registrations found.</span></div>
                   ) : (
                     <ul className="dash-supplier-list">
                       {supplierRegistrations.slice(0, 5).map((supplier) => {
@@ -5067,7 +5089,7 @@ const Admin = () => {
                         return (
                           <li key={supplier.id}>
                             <span>
-                              <button type="button" className="record-link" onClick={() => { setCurrentTab('suppliers'); handleSelectSupplier(supplier) }}>{supplier.company_name || 'Unnamed supplier'}</button>
+                              <button type="button" className="record-link" onClick={() => { setCurrentTab('suppliers'); handleSelectSupplier(supplier) }}>{supplier.company_name || 'Unnamed vendor'}</button>
                               <span className="cell-secondary">{supplier.email || 'Email not specified'}</span>
                             </span>
                             <span className={`status-badge ${statusMeta.className}`}>{statusMeta.label}</span>
@@ -5080,18 +5102,18 @@ const Admin = () => {
 
                 {dashboardLoading && !dashboardStats ? <SkeletonRows count={5} /> : (
                   <section className="dash-side-block dash-network" aria-labelledby="dash-network-title">
-                    <h2 id="dash-network-title">Supplier network</h2>
+                    <h2 id="dash-network-title">Vendor network</h2>
                     <div className="dash-figure">
-                      <h3>Suppliers by status <span className="dash-figure-total">{dashboardStats?.total_suppliers ?? 0} total</span></h3>
-                      <BreakdownBarList items={dashboardBreakdowns.supplierStatus} emptyLabel="No suppliers registered yet." />
+                      <h3>Vendors by status <span className="dash-figure-total">{dashboardStats?.total_suppliers ?? 0} total</span></h3>
+                      <BreakdownBarList items={dashboardBreakdowns.supplierStatus} emptyLabel="No vendors registered yet." />
                     </div>
                     <div className="dash-figure">
                       <h3>Eligibility documents <span className="dash-figure-total">{dashboardBreakdowns.documentStatus.reduce((sum, item) => sum + item.count, 0)} on file</span></h3>
                       <BreakdownBarList items={dashboardBreakdowns.documentStatus} emptyLabel="No documents uploaded yet." />
                     </div>
                     <div className="dash-figure">
-                      <h3>Verified suppliers by category <span className="dash-figure-total">{dashboardBreakdowns.categoryWithSuppliers} of {dashboardBreakdowns.categoryTotal} categories covered</span></h3>
-                      <BreakdownBarList items={dashboardBreakdowns.categoryItems} emptyLabel="No approved suppliers are assigned to a category yet." />
+                      <h3>Verified vendors by category <span className="dash-figure-total">{dashboardBreakdowns.categoryWithSuppliers} of {dashboardBreakdowns.categoryTotal} categories covered</span></h3>
+                      <BreakdownBarList items={dashboardBreakdowns.categoryItems} emptyLabel="No approved vendors are assigned to a category yet." />
                     </div>
                   </section>
                 )}
@@ -5103,8 +5125,8 @@ const Admin = () => {
         {currentTab === 'suppliers' && (
           <div className="supplier-section">
             <div className="supplier-header">
-              <h1>Suppliers</h1>
-              <p>Evaluate supplier registrations, verify their eligibility documents, and approve, return for compliance, or reject each one.</p>
+              <h1>Vendors</h1>
+              <p>Evaluate vendor registrations, verify their eligibility documents, and approve, return for compliance, or reject each one.</p>
             </div>
 
             {supplierError && (
@@ -5120,20 +5142,20 @@ const Admin = () => {
               <div className="supplier-verification-list-card">
                 <div className="supplier-verification-toolbar">
                   <div>
-                    <h3 id="supplier-registrations-heading">Supplier Registrations</h3>
-                    <p>Search and select a supplier to review.</p>
+                    <h3 id="supplier-registrations-heading">Vendor Registrations</h3>
+                    <p>Search and select a vendor to review.</p>
                   </div>
                   <div className="supplier-export-actions">
                     <button type="button" className="btn-sm btn-primary" onClick={() => setAddSupplierOpen(true)}>
                       <Plus size={14} aria-hidden="true" />
-                      Add supplier
+                      Add vendor
                     </button>
                     <RowActionsMenu
                       label="Import / Export"
                       triggerClassName="btn-sm btn-secondary import-export-trigger"
                       trigger={<>{exportingSuppliers ? 'Exporting...' : 'Import / Export'} <ChevronDown size={14} aria-hidden="true" /></>}
                       items={[
-                        { key: 'import', label: 'Import suppliers', icon: <FileUp size={14} aria-hidden="true" />, onSelect: () => setImportSuppliersOpen(true) },
+                        { key: 'import', label: 'Import vendors', icon: <FileUp size={14} aria-hidden="true" />, onSelect: () => setImportSuppliersOpen(true) },
                         { key: 'report', label: 'Export Report', icon: <Download size={14} aria-hidden="true" />, disabled: Boolean(exportingSuppliers), onSelect: handleExportSuppliers },
                         {
                           key: 'change-log', label: 'Export Change Log', icon: <Download size={14} aria-hidden="true" />, disabled: Boolean(exportingSuppliers),
@@ -5148,7 +5170,7 @@ const Admin = () => {
 
                 <div className="supplier-list-controls">
                   <SupplierTabs counts={supplierViewCounts} active={supplierView} onSelect={selectSupplierView} />
-                  <TableToolbar table={supplierTable} searchLabel="Search suppliers" searchPlaceholder="Company, contact, email, business type or category" noun="supplier">
+                  <TableToolbar table={supplierTable} searchLabel="Search vendors" searchPlaceholder="Company, contact, email, business type or category" noun="vendor">
                     <MoreFiltersPopover count={supplierFilterCount} onClear={clearSupplierFilters}>
                       <div className="data-toolbar-field">
                         <label htmlFor="supplier-status-filter">Status</label>
@@ -5203,7 +5225,7 @@ const Admin = () => {
                 </div>
 
                 <div className="supplier-list-head" aria-hidden="true">
-                  <span>Supplier</span>
+                  <span>Vendor</span>
                   <span>Status</span>
                   <span>Needs attention</span>
                   <span>Source</span>
@@ -5217,15 +5239,15 @@ const Admin = () => {
                   {!supplierLoading && supplierTable.total === 0 && (
                     <div className="supplier-verification-row-card supplier-list-empty" role="listitem">
                       {supplierRegistrations.length === 0 ? (
-                        <p>No supplier registrations yet. New registrations appear here for BAC review.</p>
+                        <p>No vendor registrations yet. New registrations appear here for BAC review.</p>
                       ) : supplierView === 'attention' && !supplierTable.query && supplierFilterCount === 0 ? (
                         <>
                           <p><strong>Nothing needs attention right now.</strong> No documents to verify, nothing expired and no profile changes waiting.</p>
-                          <button type="button" className="btn-sm btn-secondary" onClick={() => selectSupplierView('all')}>Show all suppliers</button>
+                          <button type="button" className="btn-sm btn-secondary" onClick={() => selectSupplierView('all')}>Show all vendors</button>
                         </>
                       ) : (
                         <>
-                          <p>No suppliers match your search or filters.</p>
+                          <p>No vendors match your search or filters.</p>
                           <button type="button" className="btn-sm btn-secondary" onClick={() => { clearSupplierFilters(); supplierTable.setQuery(''); selectSupplierView('all') }}>Clear filters</button>
                         </>
                       )}
@@ -5236,7 +5258,7 @@ const Admin = () => {
                     const statusPill = supplierStatusPill(item)
                     const isSelected = selectedSupplierId === item.id
                     const source = item.source || 'self_registered'
-                    const name = item.company_name || 'Unnamed Supplier'
+                    const name = item.company_name || 'Unnamed Vendor'
                     const invitationMeta = item.invitation ? INVITATION_STATUS_META[item.invitation.status] : null
                     const canResendInvitation = !item.is_deleted && item.invitation && item.invitation.status !== 'accepted'
                     const decision = rowDecision(item)
@@ -5332,7 +5354,7 @@ const Admin = () => {
                     )
                   })}
                 </div>
-                <Pagination table={supplierTable} label="Supplier registration pages" />
+                <Pagination table={supplierTable} label="Vendor registration pages" />
               </div>
 
               {addSupplierOpen && (
@@ -5358,8 +5380,8 @@ const Admin = () => {
                     {!selectedSupplierDetails ? (
                       <div className="supplier-empty-state" aria-busy="true">
                         <Building2 size={24} aria-hidden="true" />
-                        <h3 id="supplier-review-title">Loading supplier review</h3>
-                        <p>Loading the supplier profile and compliance documents.</p>
+                        <h3 id="supplier-review-title">Loading vendor review</h3>
+                        <p>Loading the vendor profile and compliance documents.</p>
                       </div>
                     ) : (
                   <>
@@ -5377,7 +5399,7 @@ const Admin = () => {
                           <span className="account-state-badge account-state-badge--inactive">Deactivated</span>
                         )}
                         <DocumentFlagBadges codes={selectedSupplierDetails.document_state?.flag_codes} />
-                        <button className="icon-action-btn" type="button" onClick={closeSupplierReview} aria-label="Close supplier review">
+                        <button className="icon-action-btn" type="button" onClick={closeSupplierReview} aria-label="Close vendor review">
                           <X size={14} />
                         </button>
                       </div>
@@ -5404,7 +5426,7 @@ const Admin = () => {
                       <div className="supplier-detail-panel supplier-categories-panel">
                         <div className="supplier-category-heading">
                           <div>
-                            <div className="supplier-panel-title">Supplier Categories</div>
+                            <div className="supplier-panel-title">Vendor Categories</div>
                             <div className="supplier-subtext">Registered procurement areas</div>
                           </div>
                           <span className="supplier-category-count">{selectedSupplierDetails.categories?.length || 0}</span>
@@ -5481,7 +5503,7 @@ const Admin = () => {
 
                     <details className="supplier-detail-panel supplier-history-panel">
                       <summary className="supplier-panel-title"><History size={16} aria-hidden="true" /> History</summary>
-                      <p className="supplier-subtext">Every recorded action on this supplier and its documents, newest first.</p>
+                      <p className="supplier-subtext">Every recorded action on this vendor and its documents, newest first.</p>
                       <RecordHistory apiBaseUrl={apiBaseUrl} entityType="supplier" entityId={selectedSupplierDetails.id} />
                     </details>
                     </div>
@@ -5489,10 +5511,10 @@ const Admin = () => {
                     <aside className="supplier-review-aside" aria-label="Administrative review">
                     <div className="supplier-detail-panel">
                       <div className="supplier-panel-title">Administrative Review</div>
-                      <p className="supplier-subtext">Review the documents, then decide. You write the remarks for the supplier with the decision.</p>
+                      <p className="supplier-subtext">Review the documents, then decide. You write the remarks for the vendor with the decision.</p>
                       {selectedSupplierDetails.review_remarks && (
                         <div className="previous-remarks">
-                          <span>Last remarks sent to the supplier</span>
+                          <span>Last remarks sent to the vendor</span>
                           <p>{selectedSupplierDetails.review_remarks}</p>
                         </div>
                       )}
@@ -5531,12 +5553,12 @@ const Admin = () => {
                           {selectedSupplierDetails.is_active === false ? (
                             <button className="btn btn-secondary supplier-action-btn supplier-action-btn-outline" type="button" onClick={() => { setSupplierStatusError(''); setSupplierStatusAction({ supplier: selectedSupplierDetails, mode: 'reactivate' }) }}>
                               <UserCheck size={16} />
-                              Reactivate Supplier
+                              Reactivate Vendor
                             </button>
                           ) : (
                             <button className="btn btn-secondary supplier-action-btn supplier-action-btn-outline" type="button" onClick={() => { setSupplierStatusError(''); setSupplierStatusAction({ supplier: selectedSupplierDetails, mode: 'deactivate' }) }}>
                               <UserX size={16} />
-                              Deactivate Supplier
+                              Deactivate Vendor
                             </button>
                           )}
                           <button className="btn btn-danger supplier-action-btn supplier-action-btn-danger" type="button" onClick={() => requestSupplierDelete(selectedSupplierDetails.id)} disabled={supplierDeletingId === selectedSupplierDetails.id}>
@@ -5589,8 +5611,8 @@ const Admin = () => {
                   <div className="doc-check-layout">
                       <div className="doc-check-preview">{preview}</div>
                       <section className="doc-check-side" aria-labelledby="doc-check-side-title">
-                        <h4 id="doc-check-side-title">Declared by the supplier</h4>
-                        <p className="supplier-subtext">Compare each detail with the file on the left.</p>
+                        <h4 id="doc-check-side-title">Declared by the vendor</h4>
+                        <p className="supplier-subtext">Check the details against the file on the left. Mark only a detail that doesn&apos;t match.</p>
                         <DocumentCheckPanel
                           spec={spec}
                           document={document}
@@ -5605,7 +5627,7 @@ const Admin = () => {
                           <div className="doc-check-actions">
                             <button type="button" className="btn btn-primary" disabled={Boolean(verifyBlocker) || status === 'Verified'}
                               aria-describedby="doc-check-verify-hint"
-                              onClick={() => { handleDocumentStatusChange(document.id, 'Verified'); closePreview() }}>
+                              onClick={() => { verifyDocument(document); closePreview() }}>
                               <Check size={16} aria-hidden="true" /> {status === 'Verified' ? 'Verified' : 'Verify document'}
                             </button>
                             <button type="button" className="btn btn-danger" disabled={Boolean(rejectBlocker) || status === 'Rejected'}
@@ -5618,9 +5640,8 @@ const Admin = () => {
                               {status === 'Verified' ? 'This document is verified.'
                                 : status === 'Rejected' ? 'This document is rejected.'
                                   : checkedFields(spec, document).length === 0 ? 'Check the file itself, then verify or reject it.'
-                                    : verifyBlocker && rejectBlocker ? `${verifyBlocker} To reject it, mark the detail that does not match.`
-                                      : verifyBlocker || 'Every detail matches.'}
-                              {' '}Your review is saved with Apply Document Changes or the supplier decision.
+                                    : verifyBlocker || 'If every detail matches the file, verify it. To reject it, mark the detail that does not match.'}
+                              {' '}Your review is saved with Apply Document Changes or the vendor decision.
                             </p>
                           </div>
                         )}
@@ -5980,7 +6001,7 @@ const Admin = () => {
           <div className="supplier-section">
             <div className="supplier-header">
               <h1>Purchase Requests</h1>
-              <p>Review new requests and assign their PR numbers, then follow each numbered request through supplier matching and RFQs.</p>
+              <p>Review new requests and assign their PR numbers, then follow each numbered request through vendor matching and RFQs.</p>
             </div>
 
             <div className="admin-actions" style={{ marginBottom: '16px' }}>
@@ -6668,15 +6689,15 @@ const Admin = () => {
 
             {matchedSupplierCards.length > 0 && (
             <div className="admin-checklist matched-suppliers-panel">
-              <h3>Matched suppliers</h3>
+              <h3>Matched vendors</h3>
               <p className="supplier-subtext">
-                Review matched supplier suggestions and confirm assignment per Purchase Request.
+                Review matched vendor suggestions and confirm assignment per Purchase Request.
               </p>
 
               <div className="supplier-match-grid">
                 {matchedSupplierCards.map((card) => {
                   const supplier = card.supplier || {}
-                  const companyName = supplier.company_name || supplier.name || 'Unnamed Supplier'
+                  const companyName = supplier.company_name || supplier.name || 'Unnamed Vendor'
                   const category = supplier.category || supplier.industry || 'General'
                   const contact = supplier.contact_person || supplier.contact || 'N/A'
                   const email = supplier.email || 'N/A'
@@ -6752,12 +6773,12 @@ const Admin = () => {
         )}
         {supplierDeleteConfirm && (
           <ReasonDialog
-            title="Delete supplier"
+            title="Delete vendor"
             tone="danger"
-            confirmLabel="Delete supplier"
+            confirmLabel="Delete vendor"
             busy={Boolean(supplierDeletingId)}
             error={supplierDeleteError}
-            consequence="The supplier is hidden from lists, matching and RFQs, and its logins can no longer sign in. Nothing is erased: its documents, RFQs and quotations stay, and it can be restored. A supplier with RFQs still awaiting a response cannot be deleted; deactivate it instead."
+            consequence="The vendor is hidden from lists, matching and RFQs, and its logins can no longer sign in. Nothing is erased: its documents, RFQs and quotations stay, and it can be restored. A vendor with RFQs still awaiting a response cannot be deleted; deactivate it instead."
             onConfirm={(reason) => handleDeleteSupplier(supplierDeleteConfirm.id, reason)}
             onCancel={() => setSupplierDeleteConfirm(null)}
           >
@@ -6766,16 +6787,16 @@ const Admin = () => {
         )}
         {supplierStatusAction && (
           <ReasonDialog
-            title={{ deactivate: 'Deactivate supplier', reactivate: 'Reactivate supplier', restore: 'Restore supplier' }[supplierStatusAction.mode]}
+            title={{ deactivate: 'Deactivate vendor', reactivate: 'Reactivate vendor', restore: 'Restore vendor' }[supplierStatusAction.mode]}
             tone={supplierStatusAction.mode === 'deactivate' ? 'danger' : 'primary'}
-            confirmLabel={{ deactivate: 'Deactivate supplier', reactivate: 'Reactivate supplier', restore: 'Restore supplier' }[supplierStatusAction.mode]}
+            confirmLabel={{ deactivate: 'Deactivate vendor', reactivate: 'Reactivate vendor', restore: 'Restore vendor' }[supplierStatusAction.mode]}
             reasonOptional={supplierStatusAction.mode === 'restore'}
             busy={supplierStatusBusy}
             error={supplierStatusError}
             consequence={{
-              deactivate: 'The supplier stays listed with all its history, but it is signed out, cannot sign in, is not matched to Purchase Requests and cannot be sent RFQs.',
-              reactivate: 'The supplier can sign in again and, if approved with verified documents, is matched and can receive RFQs.',
-              restore: 'The supplier returns to the list, with any draft RFQs hidden when it was deleted.',
+              deactivate: 'The vendor stays listed with all its history, but it is signed out, cannot sign in, is not matched to Purchase Requests and cannot be sent RFQs.',
+              reactivate: 'The vendor can sign in again and, if approved with verified documents, is matched and can receive RFQs.',
+              restore: 'The vendor returns to the list, with any draft RFQs hidden when it was deleted.',
             }[supplierStatusAction.mode]}
             onConfirm={(reason) => handleSupplierStatusAction(supplierStatusAction.supplier, supplierStatusAction.mode, reason)}
             onCancel={() => setSupplierStatusAction(null)}
@@ -6856,6 +6877,8 @@ const Admin = () => {
       </div>
       {reviewAction && (() => {
         const decision = SUPPLIER_DECISION_COPY[reviewAction.nextStatus] || SUPPLIER_DECISION_COPY.Approved
+        // Remarks explain a rejection or what to resubmit; an approval needs
+        // none (and approving clears any earlier remarks).
         const remarksRequired = reviewAction.nextStatus !== 'Approved'
         const remarksMissing = remarksRequired && Boolean(supplierError) && !reviewRemarks.trim()
         return (
@@ -6879,23 +6902,25 @@ const Admin = () => {
               <AlertCircle size={16} aria-hidden="true" />
               <span>{decision.consequence}</span>
             </p>
-            <label className="supplier-review-label" htmlFor="review-action-remarks">
-              Review Remarks{remarksRequired && <span className="required-mark" aria-hidden="true"> *</span>}
-            </label>
-            <p className="field-hint" id="review-action-remarks-hint">
-              {remarksRequired ? 'Required. The supplier sees these remarks in their profile.' : 'Optional. Shown to the supplier in their profile.'}
-            </p>
-            <textarea
-              id="review-action-remarks"
-              className="supplier-review-textarea"
-              value={reviewRemarks}
-              onChange={(event) => setReviewRemarks(event.target.value)}
-              placeholder="Enter review remarks"
-              required={remarksRequired}
-              aria-invalid={remarksMissing || undefined}
-              aria-describedby={`review-action-remarks-hint${remarksMissing ? ' review-action-error' : ''}`}
-              autoFocus
-            />
+            {remarksRequired && (
+              <>
+                <label className="supplier-review-label" htmlFor="review-action-remarks">
+                  Review Remarks<span className="required-mark" aria-hidden="true"> *</span>
+                </label>
+                <p className="field-hint" id="review-action-remarks-hint">Required. The vendor sees these remarks in their profile.</p>
+                <textarea
+                  id="review-action-remarks"
+                  className="supplier-review-textarea"
+                  value={reviewRemarks}
+                  onChange={(event) => setReviewRemarks(event.target.value)}
+                  placeholder="Enter review remarks"
+                  required
+                  aria-invalid={remarksMissing || undefined}
+                  aria-describedby={`review-action-remarks-hint${remarksMissing ? ' review-action-error' : ''}`}
+                  autoFocus
+                />
+              </>
+            )}
             {supplierError && <div className="alert alert-error" id="review-action-error" role="alert" style={{ marginTop: 12 }}>{supplierError}</div>}
             <div className="form-actions">
               <button type="button" className="btn-secondary" onClick={() => setReviewAction(null)} disabled={Boolean(supplierActioningId)}>Cancel</button>
@@ -7073,14 +7098,14 @@ const Register = () => {
       if (!response.ok) {
         const details = Array.isArray(data?.errors) && data.errors.length
           ? data.errors.join(' ')
-          : data?.message || 'Failed to submit supplier registration.'
+          : data?.message || 'Failed to submit vendor registration.'
         throw new Error(details)
       }
 
       setMessage(data?.message || 'Registration submitted successfully. BAC review is now pending.')
     } catch (error) {
       console.error(error)
-      setMessage(error?.message || 'Failed to submit supplier registration.')
+      setMessage(error?.message || 'Failed to submit vendor registration.')
     }
   }
 
@@ -7088,15 +7113,15 @@ const Register = () => {
 
   return (
     <div className="page-content">
-      <h1>Supplier Registration</h1>
-      <p>Submit your supplier profile and required BAC documents for registration and approval.</p>
+      <h1>Vendor Registration</h1>
+      <p>Submit your vendor profile and required BAC documents for registration and approval.</p>
 
       <form className="register-form" onSubmit={handleSubmit} style={{display:'grid',gap:24}}>
         <div className="form-columns">
           <section className="section-block">
-            <h2>Supplier Information</h2>
+            <h2>Vendor Information</h2>
             <div className="form-field">
-              <input name="companyName" type="text" value={formData.companyName} onChange={handleChange} placeholder="Company / Supplier Name" required />
+              <input name="companyName" type="text" value={formData.companyName} onChange={handleChange} placeholder="Company / Vendor Name" required />
             </div>
             <div className="form-field">
               <input name="businessType" type="text" value={formData.businessType} onChange={handleChange} placeholder="Business Type (e.g. Goods, Services)" required />
@@ -7168,7 +7193,7 @@ const Register = () => {
 
         <div className="form-columns">
           <section className="section-block">
-            <h2>Supplier Account</h2>
+            <h2>Vendor Account</h2>
             <div className="form-field">
               <input name="username" type="text" value={formData.username} onChange={handleChange} placeholder="Desired Username" required />
             </div>
@@ -7195,7 +7220,7 @@ const Register = () => {
 
         <section className="section-block">
           <h2>Document Uploads</h2>
-          <p>Upload required documents for supplier registration. Each document file should be PDF, JPG, or PNG.</p>
+          <p>Upload required documents for vendor registration. Each document file should be PDF, JPG, or PNG.</p>
 
           <div className="form-columns">
             <div className="form-field">
@@ -7398,7 +7423,7 @@ const Buyer = () => {
               <div className="portal-head-text">
                 <p className="portal-head-name">{displayName}</p>
                 <h1 className="portal-headline">{enduserHeadline}</h1>
-                <p className="portal-head-lede">Your Purchase Requests with the BAC Secretariat, from submission to supplier quotation.</p>
+                <p className="portal-head-lede">Your Purchase Requests with the BAC Secretariat, from submission to vendor quotation.</p>
               </div>
               <div className="portal-head-action">
                 <button type="button" className="btn btn-primary" onClick={() => setCurrentTab('submit')}>
@@ -7423,7 +7448,7 @@ const Buyer = () => {
               <ul className="kpi-grid" aria-label="Key figures">
                 <KpiTile icon={ClipboardList} label="Submitted" value={records.length} unit={pluralUnit(records.length, 'PR')} zeroHint="Nothing submitted yet." hint="All your Purchase Requests" />
                 <KpiTile icon={Clock} label="With the BAC" value={stageCounts.withBac} unit={pluralUnit(stageCounts.withBac, 'PR')} zeroHint="None waiting on the BAC." hint="Received or under review" />
-                <KpiTile icon={Send} label="Out for quotation" value={stageCounts.outForQuotation} unit={pluralUnit(stageCounts.outForQuotation, 'PR')} zeroHint="None with suppliers yet." hint="Matched, RFQ sent or quoted" />
+                <KpiTile icon={Send} label="Out for quotation" value={stageCounts.outForQuotation} unit={pluralUnit(stageCounts.outForQuotation, 'PR')} zeroHint="None with vendors yet." hint="Matched, RFQ sent or quoted" />
                 <KpiTile icon={CheckCircle} label="Completed" value={stageCounts.completed} unit={pluralUnit(stageCounts.completed, 'PR')} zeroHint="None completed yet." hint="Procurement finished" />
               </ul>
             )}
@@ -7485,7 +7510,7 @@ const Buyer = () => {
           <div className="supplier-section">
             <div className="supplier-header">
               <h1>Submit a Purchase Request</h1>
-              <p>Upload your signed PR form. The BAC Secretariat reviews it, assigns the PR number and continues it to supplier matching. Follow its progress in Live Status.</p>
+              <p>Upload your signed PR form. The BAC Secretariat reviews it, assigns the PR number and continues it to vendor matching. Follow its progress in Live Status.</p>
             </div>
 
             <section className="buyer-pr-upload-section">
@@ -7545,9 +7570,9 @@ const Buyer = () => {
 const BUYER_PR_STAGES = [
   { key: 'submitted', label: 'Submitted' },
   { key: 'under_review', label: 'Under BAC Review' },
-  { key: 'supplier_matching', label: 'Supplier Matching' },
+  { key: 'supplier_matching', label: 'Vendor Matching' },
   { key: 'rfq_sent', label: 'RFQ Sent' },
-  { key: 'supplier_response', label: 'Supplier Response' },
+  { key: 'supplier_response', label: 'Vendor Response' },
   { key: 'completed', label: 'Completed' },
 ]
 
@@ -7575,9 +7600,9 @@ const buyerStatusBadgeClass = (stage) => {
 const BUYER_STAGE_LABELS = {
   submitted: 'Submitted',
   under_review: 'Under BAC Review',
-  supplier_matching: 'Supplier Matching',
+  supplier_matching: 'Vendor Matching',
   rfq_sent: 'RFQ Sent',
-  supplier_response: 'Supplier Response',
+  supplier_response: 'Vendor Response',
   completed: 'Completed',
   rejected: 'Rejected',
 }
@@ -7740,7 +7765,7 @@ const BuyerPRStatusCard = ({ record, defaultOpen = false }) => {
             <div><dt>Category</dt><dd>{record.category || 'Not yet assigned'}</dd></div>
             <div><dt>Line Items</dt><dd>{record.items_count ?? 0}</dd></div>
             <div><dt>RFQs Issued</dt><dd>{record.rfq_sent_count ?? 0}</dd></div>
-            <div><dt>Supplier Responses</dt><dd>{record.rfq_response_count ?? 0}</dd></div>
+            <div><dt>Vendor Responses</dt><dd>{record.rfq_response_count ?? 0}</dd></div>
           </div>
           {record.purpose && (
             <div>
@@ -7758,7 +7783,7 @@ const BuyerPRStatusCard = ({ record, defaultOpen = false }) => {
           )}
           <EditedBySummary editors={prChanges.data.editors} className="pr-edited-by" />
           <p className="supplier-subtext" style={{ margin: 0 }}>
-            Supplier selection and evaluation are handled by the BAC Secretariat and are not shown here.
+            Vendor selection and evaluation are handled by the BAC Secretariat and are not shown here.
           </p>
         </div>
       )}
@@ -7882,8 +7907,8 @@ const Supplier = () => {
     return (
       <div className="supplier-content-inner">
         <div className="supplier-status-card">
-          <h2>Supplier account not linked</h2>
-          <p>Your login session is missing a linked supplier profile. Please contact BAC support to restore access.</p>
+          <h2>Vendor account not linked</h2>
+          <p>Your login session is missing a linked vendor profile. Please contact BAC support to restore access.</p>
         </div>
       </div>
     )
@@ -7904,7 +7929,7 @@ const Supplier = () => {
       />
       <div className="admin-content">
         {currentPage !== 'dashboard' && (
-          <Breadcrumbs items={[{ label: 'Supplier portal', onClick: () => handlePageChange('dashboard') }, { label: SUPPLIER_PAGE_LABELS[currentPage] || currentPage }]} />
+          <Breadcrumbs items={[{ label: 'Vendor portal', onClick: () => handlePageChange('dashboard') }, { label: SUPPLIER_PAGE_LABELS[currentPage] || currentPage }]} />
         )}
         <ErrorBoundary resetKey={currentPage}>
         {currentPage === 'dashboard' && <SupplierDashboard supplierId={supplierId} apiBaseUrl={apiBaseUrl} supplierStatus={supplierStatus} onSummary={handleDashboardSummary} onOpenProfile={() => { setProfileFocus('documents'); handlePageChange('profile') }} />}
@@ -7925,12 +7950,12 @@ const SupplierAccessStatus = ({ status, isRejected, isCompliance, isPending }) =
       <span className={`status-pill ${isRejected || isCompliance ? 'danger' : isPending ? 'warning' : ''}`}>
         {status}
       </span>
-      <h2>{isRejected ? 'Registration was not approved' : isCompliance ? 'Additional documents are required' : 'Your supplier account is still under review'}</h2>
+      <h2>{isRejected ? 'Registration was not approved' : isCompliance ? 'Additional documents are required' : 'Your vendor account is still under review'}</h2>
       <p>
         {isRejected
           ? 'Your registration has been rejected. Please contact BAC for guidance on reapplication or document updates.'
           : isCompliance
-            ? 'BAC is requesting additional documentation or clarifications before your supplier account can be activated.'
+            ? 'BAC is requesting additional documentation or clarifications before your vendor account can be activated.'
             : 'Your registration is being reviewed by BAC administrators. You will receive updates once the review is complete.'}
       </p>
       <ul>
@@ -8162,7 +8187,7 @@ const SupplierRFQDetail = ({ rfq: initialRfq, supplierId, apiBaseUrl, onBack, on
         <h3>Generated RFQ Document</h3>
         {generatedUrl ? (
           <>
-            <p className="supplier-subtext">This document is generated by the BAC and cannot be edited online. Print it, fill in the supplier fields, and sign it.</p>
+            <p className="supplier-subtext">This document is generated by the BAC and cannot be edited online. Print it, fill in the vendor fields, and sign it.</p>
             <iframe title="RFQ document" src={generatedUrl} style={{ width: '100%', minHeight: 620, border: '1px solid var(--rule)', borderRadius: 6 }} />
           </>
         ) : (
@@ -8177,7 +8202,7 @@ const SupplierRFQDetail = ({ rfq: initialRfq, supplierId, apiBaseUrl, onBack, on
             <div><strong>Download</strong><span>Download the RFQ PDF.</span></div>
             {generatedUrl && <a className="btn-secondary" href={generatedUrl} download target="_blank" rel="noreferrer"><Download size={14} /> Download RFQ PDF</a>}
           </li>
-          <li><div><strong>Complete</strong><span>Print the RFQ and fill in the required supplier fields — brand/model, unit prices, total quotation amounts, and contact information.</span></div></li>
+          <li><div><strong>Complete</strong><span>Print the RFQ and fill in the required vendor fields — brand/model, unit prices, total quotation amounts, and contact information.</span></div></li>
           <li><div><strong>Sign</strong><span>Sign the completed document.</span></div></li>
           <li><div><strong>Submit</strong><span>Scan or photograph it as a single PDF and upload it below.</span></div></li>
         </ol>
@@ -8252,7 +8277,7 @@ const SupplierNav = ({ currentPage, onPageChange, onLogout, navCollapsed, onTogg
         const data = await response.json()
         setSupplierDetails(data)
       } catch (error) {
-        console.error('Failed to fetch supplier details:', error)
+        console.error('Failed to fetch vendor details:', error)
       }
     }
 
@@ -8261,12 +8286,12 @@ const SupplierNav = ({ currentPage, onPageChange, onLogout, navCollapsed, onTogg
 
   return (
     <Sidebar
-      portalLabel="Supplier portal"
+      portalLabel="Vendor portal"
       activeId={currentPage}
       onSelect={onPageChange}
       navCollapsed={navCollapsed}
       onToggleNav={onToggleNav}
-      userPrimary={supplierDetails?.company_name || 'Supplier Account'}
+      userPrimary={supplierDetails?.company_name || 'Vendor Account'}
       userSecondary={supplierDetails?.email || supplierDetails?.contact_email || ''}
       onLogout={onLogout}
       groups={[
@@ -8403,7 +8428,7 @@ const SupplierDashboard = ({ supplierId, apiBaseUrl, supplierStatus, onSummary, 
         <span className={`status-pill ${supplierStatus === 'Approved' ? 'success' : supplierStatus === 'For Compliance' || supplierStatus === 'Rejected' ? 'danger' : 'warning'}`}>
           {supplierStatus || 'Pending Review'}
         </span>
-        <h2>{supplierStatus === 'Approved' ? 'Your supplier account is active' : supplierStatus === 'For Compliance' ? 'BAC needs additional information' : supplierStatus === 'Rejected' ? 'Registration requires action' : 'Your account is under review'}</h2>
+        <h2>{supplierStatus === 'Approved' ? 'Your vendor account is active' : supplierStatus === 'For Compliance' ? 'BAC needs additional information' : supplierStatus === 'Rejected' ? 'Registration requires action' : 'Your account is under review'}</h2>
         <p>
           {supplierStatus === 'Approved' && summary?.documents_eligible === false
             ? 'Your account is approved, but you are not matched to new opportunities or sent new RFQs until your documents are in order (see above). RFQs you already received are not affected.'
@@ -8809,7 +8834,7 @@ const CategorySelector = ({ categories, selectedCategories, onChange }) => {
 
   return (
     <div className="profile-category-selector">
-      <label>Supplier Categories</label>
+      <label>Vendor Categories</label>
       <p className="supplier-subtext">Select the products or services your company provides.</p>
       <div className="profile-category-options">
         {categories.length > 0 ? categories.map((category) => (
@@ -8834,7 +8859,7 @@ const getSupplierDocumentLabel = (docType) => ({
   cda_registration: 'CDA Registration',
   other_eligibility: 'Other Eligibility Requirement',
   other_eligibility_requirement: 'Other Eligibility Requirement',
-}[docType] || String(docType || 'Supplier Document').replace(/_/g, ' '))
+}[docType] || String(docType || 'Vendor Document').replace(/_/g, ' '))
 
 const getSupplierDocumentStatusMeta = (status) => {
   if (status === 'Verified') return { label: 'Verified', className: 'tone-success' }
@@ -9093,7 +9118,7 @@ const CompanyProfile = ({ supplierId, apiBaseUrl, onStatusChange, focus, onFocus
       documents: [data.document, ...(current.documents || [])],
     }))
     onStatusChange?.(data.supplier_status || 'Pending Review')
-    setMessage({ type: 'success', text: `Document resubmitted. Your supplier status is now Pending Review.${data.review_email_sent ? ' A confirmation was emailed to you.' : ''}` })
+    setMessage({ type: 'success', text: `Document resubmitted. Your vendor status is now Pending Review.${data.review_email_sent ? ' A confirmation was emailed to you.' : ''}` })
   }
 
   // A required document never uploaded (a supplier the BAC added starts with
@@ -9200,7 +9225,7 @@ const CompanyProfile = ({ supplierId, apiBaseUrl, onStatusChange, focus, onFocus
                 {profile.status === 'Approved' && profile.document_state && !profile.document_state.eligible
                   ? 'Your account is approved, but you are left out of new opportunities and RFQs until the BAC verifies the documents marked below.'
                   : profile.status === 'Approved'
-                  ? 'Your supplier account is active and ready for procurement activity.'
+                  ? 'Your vendor account is active and ready for procurement activity.'
                   : profile.status === 'For Compliance'
                     ? 'BAC has requested updates or missing documents. Review the remarks below and resubmit the required materials.'
                     : profile.status === 'Rejected'
@@ -9565,18 +9590,18 @@ const CompanyProfile = ({ supplierId, apiBaseUrl, onStatusChange, focus, onFocus
         <ConfirmDialog
           title="Send Profile Changes for BAC Review"
           confirmLabel="Save and Send for Review"
-          consequence="Your supplier status returns to Pending Review until the BAC approves your changes. You will not see new opportunities until then. RFQs you have already received are not affected."
+          consequence="Your vendor status returns to Pending Review until the BAC approves your changes. You will not see new opportunities until then. RFQs you have already received are not affected."
           onConfirm={() => { setCategoryConfirm(false); saveProfile() }}
           onCancel={() => setCategoryConfirm(false)}
         >
-          <p>The BAC reviews every change to an approved supplier profile before it takes effect for procurement.</p>
+          <p>The BAC reviews every change to an approved vendor profile before it takes effect for procurement.</p>
         </ConfirmDialog>
       )}
       {resubmitConfirm && (
         <ConfirmDialog
           title="Confirm Document Resubmission"
           confirmLabel="Confirm Resubmit"
-          consequence="Your supplier status returns to Pending Review until the BAC verifies the new file."
+          consequence="Your vendor status returns to Pending Review until the BAC verifies the new file."
           onConfirm={() => { handleResubmit(resubmitConfirm.docType); setResubmitConfirm(null) }}
           onCancel={() => setResubmitConfirm(null)}
         >

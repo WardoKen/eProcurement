@@ -243,10 +243,10 @@ class SupplierDocument(SoftDeleteModel):
 
 class SupplierChangeLogQuerySet(models.QuerySet):
     def update(self, **kwargs):
-        raise PermissionError('Supplier change log rows are append-only and cannot be updated.')
+        raise PermissionError('Vendor change log rows are append-only and cannot be updated.')
 
     def delete(self):
-        raise PermissionError('Supplier change log rows are append-only and cannot be deleted.')
+        raise PermissionError('Vendor change log rows are append-only and cannot be deleted.')
 
 
 class SupplierChangeLog(models.Model):
@@ -303,11 +303,11 @@ class SupplierChangeLog(models.Model):
 
     def save(self, *args, **kwargs):
         if not self._state.adding:
-            raise PermissionError('Supplier change log rows are append-only and cannot be updated.')
+            raise PermissionError('Vendor change log rows are append-only and cannot be updated.')
         super().save(*args, **kwargs)
 
     def delete(self, *args, **kwargs):
-        raise PermissionError('Supplier change log rows are append-only and cannot be deleted.')
+        raise PermissionError('Vendor change log rows are append-only and cannot be deleted.')
 
     def __str__(self):
         return f"Supplier {self.supplier_id} {self.event_type} {self.field_name} by {self.changed_by_username}"
@@ -800,7 +800,7 @@ class RFQ(SoftDeleteModel):
     def supplier_display_name(self) -> str:
         if self.supplier_id:
             return self.supplier.company_name
-        return self.manual_supplier_name or 'Unregistered supplier'
+        return self.manual_supplier_name or 'Unregistered vendor'
 
     @property
     def is_manual(self) -> bool:

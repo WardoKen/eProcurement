@@ -112,18 +112,18 @@ def new_supplier(supplier, categories=(), document_count=0):
     ]
     return _send_to_bac(
         'notify_new_supplier',
-        f'New supplier registration: {supplier.company_name}',
+        f'New vendor registration: {supplier.company_name}',
         [
-            'A new supplier registered on eProcure and is Pending Review.',
+            'A new vendor registered on eProcure and is Pending Review.',
             '',
             *details,
             '',
-            'Check their documents and approve or reject the account in Supplier Management. '
-            'The supplier receives no procurement opportunities until it is approved.',
+            'Check their documents and approve or reject the account in Vendor Management. '
+            'The vendor receives no procurement opportunities until it is approved.',
             '',
-            _admin_link('Supplier Management'),
+            _admin_link('Vendor Management'),
         ],
-        f'BAC new-supplier alert (supplier {supplier.id})',
+        f'BAC new-supplier alert (vendor {supplier.id})',
     )
 
 
@@ -155,7 +155,7 @@ def _rfq_progress(pr):
 def quotation_submitted(quotation):
     pr = quotation.purchase_request
     details = [
-        f'  Supplier: {quotation.supplier.company_name}',
+        f'  Vendor: {quotation.supplier.company_name}',
         f'  Purchase Request: {_pr_label(pr)}',
     ]
     if quotation.rfq_id and quotation.rfq.rfq_no:
@@ -169,7 +169,7 @@ def quotation_submitted(quotation):
         'notify_quotation_submitted',
         f'Quotation received: {quotation.supplier.company_name} for PR {_pr_label(pr)}',
         [
-            'A supplier submitted a quotation.',
+            'A vendor submitted a quotation.',
             '',
             *details,
             *_rfq_progress(pr),
@@ -187,17 +187,17 @@ def completed_rfq_uploaded(rfq, replaced=False):
     rfq_label = rfq.rfq_no or f'#{rfq.id}'
     if replaced:
         subject = f'Completed RFQ replaced: {rfq.supplier.company_name} ({rfq_label})'
-        intro = 'A supplier replaced the completed RFQ they had uploaded earlier. Review the new file.'
+        intro = 'A vendor replaced the completed RFQ they had uploaded earlier. Review the new file.'
     else:
         subject = f'Completed RFQ received: {rfq.supplier.company_name} ({rfq_label})'
-        intro = 'A supplier uploaded their completed, signed RFQ.'
+        intro = 'A vendor uploaded their completed, signed RFQ.'
     return _send_to_bac(
         'notify_completed_rfq',
         subject,
         [
             intro,
             '',
-            f'  Supplier: {rfq.supplier.company_name}',
+            f'  Vendor: {rfq.supplier.company_name}',
             f'  RFQ No.: {rfq_label}',
             f'  Purchase Request: {_pr_label(pr)}',
             *_rfq_progress(pr),

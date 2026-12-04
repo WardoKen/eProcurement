@@ -71,7 +71,7 @@ def post_problem(pr) -> str:
             f'This one is {STATUS_LABELS.get(pr.status, pr.status)}.'
         )
     if not has_categorized_item(pr):
-        return 'Assign a category to at least one line item before posting: suppliers are matched by item category.'
+        return 'Assign a category to at least one line item before posting: vendors are matched by item category.'
     return ''
 
 

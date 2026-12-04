@@ -485,6 +485,14 @@ class FieldCheckTests(TestCase):
         entry = AuditLog.objects.get(action=AuditLog.ACTION_UPDATED, entity_id=self.document.id)
         self.assertEqual(entry.changes['valid_until']['after'], corrected.isoformat())
 
+    def test_a_cleared_mismatch_is_removed(self):
+        self.document.field_checks = {'valid_until': {'result': 'mismatch', 'note': 'Wrong year.'}}
+        self.document.save(update_fields=['field_checks'])
+        response = self._decide(reviews={str(self.document.id): {'field_checks': {'valid_until': {'result': '', 'note': ''}}}})
+        self.assertEqual(response.status_code, 200, response.content)
+        self.document.refresh_from_db()
+        self.assertNotIn('valid_until', self.document.field_checks)
+
     def test_old_documents_without_details_can_still_be_verified(self):
         legacy = SupplierDocument.objects.create(supplier=self.supplier, doc_type='tax_clearance', filename='tax.pdf')
         response = self._decide(statuses={str(legacy.id): 'Verified'})

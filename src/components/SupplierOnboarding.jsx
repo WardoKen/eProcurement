@@ -112,7 +112,7 @@ export function AddSupplierModal({ apiBaseUrl, onClose, onAdded }) {
       const result = await response.json().catch(() => ({}))
       if (!response.ok) {
         setFieldErrors(result.field_errors || {})
-        setError(result.message || 'The supplier could not be added.')
+        setError(result.message || 'The vendor could not be added.')
         return
       }
       onAdded(result)
@@ -143,12 +143,12 @@ export function AddSupplierModal({ apiBaseUrl, onClose, onAdded }) {
   return (
     <Modal labelledBy="add-supplier-title" className="modal-content modal-md onboard-modal" onClose={onClose} dismissible={!saving}>
       <div className="modal-header">
-        <h3 id="add-supplier-title">Add supplier</h3>
-        <button type="button" className="modal-close" onClick={onClose} aria-label="Close add supplier" disabled={saving}>×</button>
+        <h3 id="add-supplier-title">Add vendor</h3>
+        <button type="button" className="modal-close" onClick={onClose} aria-label="Close add vendor" disabled={saving}>×</button>
       </div>
       <form onSubmit={handleSubmit} noValidate aria-busy={saving || undefined}>
         <div className="modal-body">
-          <p className="supplier-subtext">Encode a supplier the BAC knows from PhilGEPS. They are emailed an invitation to claim the account, then upload their documents for BAC verification.</p>
+          <p className="supplier-subtext">Encode a vendor the BAC knows from PhilGEPS. They are emailed an invitation to claim the account, then upload their documents for BAC verification.</p>
           <RequiredLegend />
           <div className="onboard-form-grid">
             {field('company_name', 'Company name', { required: true, placeholder: 'e.g. Cebu Office Depot, Inc.', full: true })}
@@ -172,7 +172,7 @@ export function AddSupplierModal({ apiBaseUrl, onClose, onAdded }) {
             {field('business_address', 'Business address', { placeholder: 'Street, City, Province', full: true })}
             <label className="form-field onboard-full">
               <span>Goods / services</span>
-              <textarea rows={2} value={form.goods_services} onChange={update('goods_services')} placeholder="What the supplier offers" />
+              <textarea rows={2} value={form.goods_services} onChange={update('goods_services')} placeholder="What the vendor offers" />
             </label>
             <div className="form-field onboard-full">
               <span id="onboard-categories-label">Categories<RequiredMark /></span>
@@ -188,13 +188,13 @@ export function AddSupplierModal({ apiBaseUrl, onClose, onAdded }) {
           </div>
           <p className="buyer-account-invite-note">
             <Mail size={16} aria-hidden="true" />
-            <span>The supplier starts as Pending Review with no documents. They are not matched to PRs or sent RFQs until the BAC verifies their documents and approves the account.</span>
+            <span>The vendor starts as Pending Review with no documents. They are not matched to PRs or sent RFQs until the BAC verifies their documents and approves the account.</span>
           </p>
           {error && <div className="alert alert-error" role="alert">{error}</div>}
         </div>
         <div className="modal-actions">
           <button type="button" className="btn btn-outline" onClick={onClose} disabled={saving}>Cancel</button>
-          <button type="submit" className="btn btn-primary" disabled={saving}>{saving ? 'Adding supplier…' : 'Add supplier and send invitation'}</button>
+          <button type="submit" className="btn btn-primary" disabled={saving}>{saving ? 'Adding vendor…' : 'Add vendor and send invitation'}</button>
         </div>
       </form>
     </Modal>
@@ -262,8 +262,8 @@ export function ImportSuppliersModal({ apiBaseUrl, onClose, onImported, onDownlo
   return (
     <Modal labelledBy="import-suppliers-title" className="modal-content modal-lg onboard-modal onboard-import-modal" onClose={onClose} dismissible={!busy}>
       <div className="modal-header">
-        <h3 id="import-suppliers-title">Import suppliers</h3>
-        <button type="button" className="modal-close" onClick={onClose} aria-label="Close import suppliers" disabled={Boolean(busy)}>×</button>
+        <h3 id="import-suppliers-title">Import vendors</h3>
+        <button type="button" className="modal-close" onClick={onClose} aria-label="Close import vendors" disabled={Boolean(busy)}>×</button>
       </div>
 
       {result ? (
@@ -271,7 +271,7 @@ export function ImportSuppliersModal({ apiBaseUrl, onClose, onImported, onDownlo
           <div className="modal-body" role="status">
             <p className="onboard-result-headline">
               <CheckCircle size={20} aria-hidden="true" />
-              {result.created} {result.created === 1 ? 'supplier' : 'suppliers'} imported.
+              {result.created} {result.created === 1 ? 'vendor' : 'vendors'} imported.
             </p>
             <dl className="onboard-result-facts">
               <div><dt>Invitations sent</dt><dd>{result.invitations_sent}</dd></div>
@@ -279,7 +279,7 @@ export function ImportSuppliersModal({ apiBaseUrl, onClose, onImported, onDownlo
               <div><dt>Rows skipped</dt><dd>{result.skipped_count}</dd></div>
             </dl>
             {result.invitations_failed > 0 && (
-              <p className="supplier-subtext">Use “Resend invitation” on those suppliers once the email problem is fixed.</p>
+              <p className="supplier-subtext">Use “Resend invitation” on those vendors once the email problem is fixed.</p>
             )}
             {result.skipped.length > 0 && (
               <ul className="onboard-skipped">
@@ -298,14 +298,14 @@ export function ImportSuppliersModal({ apiBaseUrl, onClose, onImported, onDownlo
           <div className="modal-body">
             <ol className="onboard-steps">
               <li>
-                Download the template and fill in one supplier per row. Separate several categories with a semicolon (;).
+                Download the template and fill in one vendor per row. Separate several categories with a semicolon (;).
                 <div>
                   <button type="button" className="btn-sm btn-secondary" onClick={onDownloadTemplate}>
                     <Download size={14} aria-hidden="true" /> Download CSV template
                   </button>
                 </div>
               </li>
-              <li>In Excel, save it as <strong>CSV UTF-8 (Comma delimited)</strong>. Up to 500 suppliers per file.</li>
+              <li>In Excel, save it as <strong>CSV UTF-8 (Comma delimited)</strong>. Up to 500 vendors per file.</li>
               <li>
                 Upload it. The file is checked first; nothing is saved until you confirm.
                 <label className="form-field onboard-file-field">
@@ -377,7 +377,7 @@ export function ImportSuppliersModal({ apiBaseUrl, onClose, onImported, onDownlo
                 </tbody>
               </table>
             </div>
-            <p className="supplier-subtext">Each imported supplier is emailed an invitation and starts as Pending Review. No documents are marked verified.</p>
+            <p className="supplier-subtext">Each imported vendor is emailed an invitation and starts as Pending Review. No documents are marked verified.</p>
             {error && <div className="alert alert-error" role="alert">{error}</div>}
           </div>
           <div className="modal-actions">
@@ -386,7 +386,7 @@ export function ImportSuppliersModal({ apiBaseUrl, onClose, onImported, onDownlo
               <Upload size={16} aria-hidden="true" />
               {busy === 'import'
                 ? 'Importing…'
-                : `Import ${preview.valid_count} ${preview.valid_count === 1 ? 'supplier' : 'suppliers'}`}
+                : `Import ${preview.valid_count} ${preview.valid_count === 1 ? 'vendor' : 'vendors'}`}
             </button>
           </div>
         </>
@@ -487,7 +487,7 @@ export function SupplierInvitePage() {
     <div className="login-page">
       <div className="login-container">
         <div className="login-form-container">
-          <h2>Claim your supplier account</h2>
+          <h2>Claim your vendor account</h2>
           {loadError ? (
             <>
               <div className="alert alert-error" role="alert">{loadError}</div>

@@ -110,7 +110,7 @@ class Command(BaseCommand):
             if user.supplier_id != supplier.id:
                 user.supplier = supplier
                 user.save(update_fields=['supplier'])
-            self.stdout.write(f'  linked to supplier #{supplier.id} {supplier.company_name} ({supplier.status})')
+            self.stdout.write(f'  linked to vendor #{supplier.id} {supplier.company_name} ({supplier.status})')
             if supplier.company_name == SEED_SUPPLIER_NAME:
                 self._ensure_documents(supplier)
             return
@@ -122,14 +122,14 @@ class Command(BaseCommand):
             contact_person=user.full_name or user.username,
             email=user.email or f'{user.username}@demo-vendors.test',
             tin='987-654-321-000',
-            products_services='Demo supplier for local testing.',
+            products_services='Demo vendor for local testing.',
             status='Approved',
         )
         self._add_categories(supplier)
         self._ensure_documents(supplier)
         user.supplier = supplier
         user.save(update_fields=['supplier'])
-        self.stdout.write(f'  created approved supplier #{supplier.id} {supplier.company_name}')
+        self.stdout.write(f'  created approved vendor #{supplier.id} {supplier.company_name}')
 
     def _add_categories(self, supplier):
         for name in DEMO_SUPPLIER_CATEGORIES:
@@ -170,11 +170,11 @@ class Command(BaseCommand):
             supplier = Supplier.objects.create(
                 company_name=name, business_type='Corporation', business_address='Tuburan, Cebu',
                 contact_person='Demo Representative', email=email, tin=tin,
-                products_services='Demo supplier for the document expiry states.', status='Approved',
+                products_services='Demo vendor for the document expiry states.', status='Approved',
             )
-            self.stdout.write(f'Created approved demo supplier #{supplier.id} {name}')
+            self.stdout.write(f'Created approved demo vendor #{supplier.id} {name}')
         else:
-            self.stdout.write(f'Reset demo supplier #{supplier.id} {name}')
+            self.stdout.write(f'Reset demo vendor #{supplier.id} {name}')
         self._add_categories(supplier)
         self._ensure_documents(supplier, aged_type, days)
         when = 'expired' if days < 0 else 'expires'

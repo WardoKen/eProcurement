@@ -10,7 +10,7 @@ import { BUSINESS_TYPE_DOCUMENT_RULE, SUPPLIER_REQUIRED_DOCUMENTS } from '../lib
 const ROLES = {
   enduser: 'End User',
   bac: 'BAC Secretariat',
-  supplier: 'Supplier',
+  supplier: 'Vendor',
 }
 
 const STAGES = [
@@ -32,7 +32,7 @@ const STAGES = [
     id: 'review',
     title: 'BAC review and PR numbering',
     role: 'bac',
-    summary: 'The BAC Secretariat checks the extracted record against the original document before anything goes to suppliers.',
+    summary: 'The BAC Secretariat checks the extracted record against the original document before anything goes to vendors.',
     steps: [
       'Compare extracted fields side by side with the source file.',
       'Confirm the signatories: requested by, funds available, approved by, and TWG verification.',
@@ -44,26 +44,26 @@ const STAGES = [
   },
   {
     id: 'matching',
-    title: 'Group items and match suppliers',
+    title: 'Group items and match vendors',
     role: 'bac',
     summary: 'Line items are grouped by procurement category, so one PR can lead to several RFQs without losing the link back to the request.',
     steps: [
       'Sort line items into category groups.',
-      'Match each group with approved suppliers registered in that category.',
-      'Add other suppliers to a group by hand when needed.',
+      'Match each group with approved vendors registered in that category.',
+      'Add other vendors to a group by hand when needed.',
     ],
     input: 'Validated PR',
-    output: 'Category groups with matched suppliers',
+    output: 'Category groups with matched vendors',
     statuses: [{ label: 'Matched', scope: 'PR' }],
   },
   {
     id: 'rfq',
     title: 'Prepare and send the RFQ',
     role: 'bac',
-    summary: 'A Request for Quotation is generated for each category group and sent to the matched suppliers.',
+    summary: 'A Request for Quotation is generated for each category group and sent to the matched vendors.',
     steps: [
       'Review the RFQ draft and set the quotation basis (by lot or by line).',
-      'Send it. Each supplier is notified and can download the RFQ PDF.',
+      'Send it. Each vendor is notified and can download the RFQ PDF.',
     ],
     input: 'Category group',
     output: 'RFQ document',
@@ -71,9 +71,9 @@ const STAGES = [
   },
   {
     id: 'quotation',
-    title: 'Supplier quotation',
+    title: 'Vendor quotation',
     role: 'supplier',
-    summary: 'The supplier fills in the RFQ on paper, signs it, and uploads the completed document to the same RFQ.',
+    summary: 'The vendor fills in the RFQ on paper, signs it, and uploads the completed document to the same RFQ.',
     steps: [
       'Download and print the RFQ PDF.',
       'Fill in brand and model, unit prices, totals and contact details, then sign.',
@@ -100,7 +100,7 @@ export default function ProcessGuide() {
           <h1>How a request becomes a quotation.</h1>
           <p className="hero-lede">
             Every Purchase Request follows the same path through eProcure, from the End User's signed document
-            to a supplier's quotation. Each stage keeps its own record, so anyone involved can see where a request is and who acts next.
+            to a vendor's quotation. Each stage keeps its own record, so anyone involved can see where a request is and who acts next.
           </p>
           <div className="hero-actions">
             <Link to="/login" className="btn-primary">Access eProcure</Link>
@@ -198,11 +198,11 @@ export default function ProcessGuide() {
           <div className="bulletin-head">
             <div>
               <p className="section-kicker">Before stage 05</p>
-              <h2 id="process-supplier-title">Supplier registration</h2>
+              <h2 id="process-supplier-title">Vendor registration</h2>
             </div>
           </div>
           <p className="process-bulletin-intro">
-            Suppliers are matched to RFQs only after the BAC approves their registration. Verification usually takes
+            Vendors are matched to RFQs only after the BAC approves their registration. Verification usually takes
             3 to 5 business days. Keep these documents current:
           </p>
           <ul>
@@ -210,13 +210,13 @@ export default function ProcessGuide() {
               <li key={item} className="process-requirement"><FileText size={15} aria-hidden="true" /> <p>{item}</p></li>
             ))}
           </ul>
-          <Link to="/supplier/register" className="hero-text-link">Register as a supplier <ChevronRight size={16} aria-hidden="true" /></Link>
+          <Link to="/supplier/register" className="hero-text-link">Register as a vendor <ChevronRight size={16} aria-hidden="true" /></Link>
         </section>
 
         <section className="process-cta" aria-labelledby="process-cta-title">
           <h2 id="process-cta-title">Start from the right workspace.</h2>
           <p>
-            End Users upload Purchase Requests, the BAC Secretariat reviews them and issues RFQs, and suppliers respond
+            End Users upload Purchase Requests, the BAC Secretariat reviews them and issues RFQs, and vendors respond
             with quotations, all from the same sign-in page.
           </p>
           <div className="hero-actions">

@@ -7,7 +7,7 @@ import { adminUser, numberedPr, prDetails, supplierMatch, supplierRfq, supplierU
 const currentStep = (list) => within(list).getAllByRole('listitem').find((item) => item.getAttribute('aria-current') === 'step')
 
 describe('RFQ workflow indicator', () => {
-  it('supplier RFQ detail is worded for the supplier, with filling in the RFQ as their next step', async () => {
+  it('vendor RFQ detail is worded for the vendor, with filling in the RFQ as their next step', async () => {
     signIn(supplierUser)
     installApi({
       'GET /api/suppliers/7/profile/': { json: { company_name: 'Acme' } },
@@ -26,7 +26,7 @@ describe('RFQ workflow indicator', () => {
     expect(currentStep(stepper)).toHaveTextContent(/fill in & sign.*your action needed/i)
     expect(steps[2]).toHaveTextContent(/not uploaded yet/i)
     expect(screen.getByText(/current status:/i)).toHaveTextContent('Awaiting Your Quotation')
-    expect(screen.queryByText(/awaiting supplier/i)).not.toBeInTheDocument()
+    expect(screen.queryByText(/awaiting vendor/i)).not.toBeInTheDocument()
   })
 
   it('RFQ Preparation moves from "not saved" to a prepared draft after Save', async () => {
@@ -47,7 +47,7 @@ describe('RFQ workflow indicator', () => {
     await user.click(await screen.findByRole('button', { name: /request quotation/i }))
 
     expect(screen.getByText(/current status:/i)).toHaveTextContent('Not saved yet')
-    await screen.findByRole('heading', { name: /email to supplier/i })
+    await screen.findByRole('heading', { name: /email to vendor/i })
     await user.type(document.querySelector('input[list="procurement-mode-options"]'), 'Shopping')
     await user.click(screen.getByRole('button', { name: /^save rfq/i }))
 

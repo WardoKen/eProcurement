@@ -25,7 +25,7 @@ describe('RFQs and responses', () => {
     await user.click(screen.getAllByRole('button', { name: /^rfqs and responses/i })[0])
 
     const tabs = await screen.findByRole('tablist', { name: 'RFQs' })
-    const registered = within(tabs).getByRole('tab', { name: 'Registered suppliers' })
+    const registered = within(tabs).getByRole('tab', { name: 'Registered vendors' })
     expect(registered).toHaveAttribute('aria-selected', 'true')
     expect(api.find('GET', '/api/manual-rfqs/')).toHaveLength(0)
 

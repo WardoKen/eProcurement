@@ -158,7 +158,7 @@ def attention_items(supplier, documents, state, new_change_count, duplicates, na
         if others:
             seen_groups.add(group)
             spec = spec_for(document.doc_type)
-            other = names.get(others[0], 'another supplier')
+            other = names.get(others[0], 'another vendor')
             more = f' and {_plural(len(others) - 1, "other")}' if len(others) > 1 else ''
             items.append(_item('duplicate', f'Possible duplicate {spec.identifier_label} (also used by {other}{more})',
                                doc_type=document.doc_type, other_supplier_id=others[0]))

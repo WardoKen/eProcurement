@@ -82,7 +82,7 @@ export default function SupplierRegistration({ apiBase = DEFAULT_API_BASE }) {
         if (isMounted) setCategories(Array.isArray(data) ? data : [])
       })
       .catch(() => {
-        if (isMounted) setErrors(['Unable to load supplier categories. Please try again.'])
+        if (isMounted) setErrors(['Unable to load vendor categories. Please try again.'])
       })
     return () => { isMounted = false }
   }, [apiBase])
@@ -158,7 +158,7 @@ export default function SupplierRegistration({ apiBase = DEFAULT_API_BASE }) {
 
     if (nextStep >= 3) {
       if (!form.productsServices.trim()) add('productsServices', 'Products or services description is required')
-      if (selectedCategoryIds.length === 0) add('categories', 'At least one supplier category must be selected')
+      if (selectedCategoryIds.length === 0) add('categories', 'At least one vendor category must be selected')
     }
 
     if (nextStep >= 2) {
@@ -280,7 +280,7 @@ export default function SupplierRegistration({ apiBase = DEFAULT_API_BASE }) {
       setSubmitting(false)
       if (xhr.status >= 200 && xhr.status < 300) {
         const response = JSON.parse(xhr.responseText || '{}')
-        setMessage(response.message || 'Supplier registration submitted successfully. Please wait for review.')
+        setMessage(response.message || 'Vendor registration submitted successfully. Please wait for review.')
         setReferenceNumber(`SUP-${new Date().getFullYear()}-${String(Math.floor(Math.random() * 9000) + 1000)}`)
         setSubmitted(true)
         setSuccessModalOpen(true)
@@ -398,7 +398,7 @@ export default function SupplierRegistration({ apiBase = DEFAULT_API_BASE }) {
         <section className="section-card success-card">
           <div className="success-icon" aria-hidden="true"><CheckCircle size={28} /></div>
           <h2>Registration Submitted Successfully</h2>
-          <p>Your supplier registration has been submitted for BAC review.</p>
+          <p>Your vendor registration has been submitted for BAC review.</p>
           <p>You will be notified once your application has been approved or if additional requirements are needed.</p>
           <div className="reference-box">
             <span>Reference Number</span>
@@ -418,7 +418,7 @@ export default function SupplierRegistration({ apiBase = DEFAULT_API_BASE }) {
           <RequiredLegend />
           <div className="field-grid">
             <label className="form-field">
-              {fieldLabel('companyName', 'Company / Supplier Name')}
+              {fieldLabel('companyName', 'Company / Vendor Name')}
               <input {...fieldA11y('companyName')} value={form.companyName} onChange={(event) => updateField('companyName', event.target.value)} placeholder="e.g. Acme Supplies, Inc." required />
               {fieldError('companyName')}
             </label>
@@ -459,7 +459,7 @@ export default function SupplierRegistration({ apiBase = DEFAULT_API_BASE }) {
             </label>
             <label className="form-field">
               {fieldLabel('email', 'Email Address')}
-              <input {...fieldA11y('email')} type="email" value={form.email} onChange={(event) => updateField('email', event.target.value)} placeholder="supplier@example.com" required />
+              <input {...fieldA11y('email')} type="email" value={form.email} onChange={(event) => updateField('email', event.target.value)} placeholder="vendor@example.com" required />
               {fieldError('email')}
             </label>
             {/* A div, not a label: the field holds two controls (country code and number). */}
@@ -483,7 +483,7 @@ export default function SupplierRegistration({ apiBase = DEFAULT_API_BASE }) {
           <div className="section-header">
             <h2>Account Setup</h2>
           </div>
-          <p className="helper-text">Create the login credentials you will use to access the supplier portal.</p>
+          <p className="helper-text">Create the login credentials you will use to access the vendor portal.</p>
           <div className="field-grid account-setup-fields">
             <label className="form-field">
               {fieldLabel('username', 'Username')}
@@ -539,7 +539,7 @@ export default function SupplierRegistration({ apiBase = DEFAULT_API_BASE }) {
             {fieldError('productsServices')}
           </label>
           <div className="form-field">
-            <span id="reg-categories-label">Supplier Categories<RequiredMark /></span>
+            <span id="reg-categories-label">Vendor Categories<RequiredMark /></span>
             <p className="helper-text" id="reg-categories-hint">Select all categories that match the products or services your company can provide.</p>
             {fieldError('categories')}
             <div className="category-search">
@@ -547,8 +547,8 @@ export default function SupplierRegistration({ apiBase = DEFAULT_API_BASE }) {
                 type="search"
                 value={categorySearchTerm}
                 onChange={(event) => setCategorySearchTerm(event.target.value)}
-                placeholder="Search supplier categories"
-                aria-label="Search supplier categories"
+                placeholder="Search vendor categories"
+                aria-label="Search vendor categories"
               />
             </div>
             <div
@@ -740,9 +740,9 @@ export default function SupplierRegistration({ apiBase = DEFAULT_API_BASE }) {
     <div className="page-content registration-page">
       <div className="registration-hero">
         <div>
-          <p className="eyebrow">Supplier onboarding</p>
+          <p className="eyebrow">Vendor onboarding</p>
           <h1>Register your company for BAC review</h1>
-          <p>Complete a simple supplier registration experience with clear guidance, document uploads, and account setup.</p>
+          <p>Complete a simple vendor registration experience with clear guidance, document uploads, and account setup.</p>
         </div>
       </div>
 
@@ -805,7 +805,7 @@ export default function SupplierRegistration({ apiBase = DEFAULT_API_BASE }) {
             </div>
             <div className="modal-body registration-success-modal-body">
               <div className="success-icon" aria-hidden="true"><CheckCircle size={28} /></div>
-              <p>Supplier registration submitted successfully. It is now pending review.</p>
+              <p>Vendor registration submitted successfully. It is now pending review.</p>
               <div className="reference-box">
                 <span>Reference Number</span>
                 <strong>{referenceNumber}</strong>
