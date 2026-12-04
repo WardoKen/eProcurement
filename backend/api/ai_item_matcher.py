@@ -27,6 +27,7 @@ data, marked source="keyword"; the matching page never fails because of it.
 Settings (environment), shared with api/ai_categorizer.py:
     GEMINI_API_KEY  the Gemini API key. Unset or empty means keyword matching.
     GEMINI_MODEL    the model to use (default ``gemini-3.5-flash-lite``).
+    GEMINI_PROXY_URL, GEMINI_PROXY_SECRET  see api/gemini_http.py.
 """
 import hashlib
 import json
@@ -39,6 +40,7 @@ from concurrent.futures import ThreadPoolExecutor
 from django.db import IntegrityError
 from django.db.models import Q
 
+from . import gemini_http
 from .models import RFQ, ItemMatchCache, PurchaseRequestItem, RFQItem, SupplierCategory
 from .related_categories import category_key
 from .supplier_scoring import _keywords
@@ -76,9 +78,8 @@ class MatchUnavailable(Exception):
 def _make_client(api_key):
     """The Gemini client. Kept separate so tests can replace it."""
     from google import genai
-    from google.genai import types
 
-    return genai.Client(api_key=api_key, http_options=types.HttpOptions(timeout=REQUEST_TIMEOUT_MS))
+    return genai.Client(api_key=api_key, http_options=gemini_http.http_options(REQUEST_TIMEOUT_MS))
 
 
 def _clip(text, limit):

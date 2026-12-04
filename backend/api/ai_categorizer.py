@@ -13,11 +13,13 @@ the request.
 Settings (environment):
     GEMINI_API_KEY  the Gemini API key. Unset or empty disables suggestions.
     GEMINI_MODEL    the model to use (default ``gemini-3.5-flash-lite``).
+    GEMINI_PROXY_URL, GEMINI_PROXY_SECRET  see api/gemini_http.py.
 """
 import json
 import logging
 import os
 
+from . import gemini_http
 from .models import Category, PurchaseRequestItem
 from .related_categories import category_key
 
@@ -40,9 +42,8 @@ class AIUnavailable(Exception):
 def _make_client(api_key):
     """The Gemini client. Kept separate so tests can replace it."""
     from google import genai
-    from google.genai import types
 
-    return genai.Client(api_key=api_key, http_options=types.HttpOptions(timeout=REQUEST_TIMEOUT_MS))
+    return genai.Client(api_key=api_key, http_options=gemini_http.http_options(REQUEST_TIMEOUT_MS))
 
 
 def active_category_names():
