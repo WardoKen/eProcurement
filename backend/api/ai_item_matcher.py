@@ -306,8 +306,11 @@ def _validated(raw, items, profiles_by_id):
     for entry in raw:
         if not isinstance(entry, dict):
             continue
+        raw_supplier_id, raw_item_id = entry.get('supplier_id'), entry.get('item_id')
+        if raw_supplier_id is None or raw_item_id is None:
+            continue
         try:
-            supplier_id, item_id = int(entry.get('supplier_id')), int(entry.get('item_id'))
+            supplier_id, item_id = int(raw_supplier_id), int(raw_item_id)
         except (TypeError, ValueError):
             continue
         if supplier_id not in profiles_by_id or item_id not in item_ids or item_id in matches[supplier_id]:

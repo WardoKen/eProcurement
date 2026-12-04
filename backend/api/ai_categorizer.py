@@ -164,8 +164,11 @@ def _validated(raw, requested_ids, category_names):
     for entry in raw:
         if not isinstance(entry, dict):
             continue
+        raw_id = entry.get('item_id')
+        if raw_id is None:
+            continue
         try:
-            item_id = int(entry.get('item_id'))
+            item_id = int(raw_id)
         except (TypeError, ValueError):
             continue
         if item_id not in requested_ids or item_id in suggestions:
