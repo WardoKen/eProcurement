@@ -1,0 +1,89 @@
+/* Phone fixes for Android and iOS. Loaded last so these rules win over the
+   earlier ones. Visual only: nothing here changes what a control does. */
+
+/* iOS Safari zooms the page in when a text field smaller than 16px gets
+   focus, and it stays zoomed after you leave the field. 16px stops that.
+   Only iOS passes this @supports test, so Android and desktop keep their
+   current sizes. !important is needed because many screens set a smaller
+   size on their own fields. */
+@supports (-webkit-touch-callout: none) {
+  @media (max-width: 768px) {
+    input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]),
+    select,
+    textarea {
+      font-size: 16px !important;
+    }
+  }
+}
+
+/* Bigger tap areas on touch screens. Table sort buttons, PR-number links and
+   breadcrumbs are about 20px tall, which is easy to miss with a finger. The
+   padding makes the tappable area larger, and the equal negative margin
+   keeps the layout exactly where it was. */
+@media (pointer: coarse) {
+  .sort-button,
+  .record-link,
+  .breadcrumbs button {
+    padding-top: 10px;
+    padding-bottom: 10px;
+    margin-top: -10px;
+    margin-bottom: -10px;
+  }
+}
+
+/* Tables turn into labelled cards at 720px (components.css). In a card, a
+   cell with several icon buttons (view, details, status, delete) put each
+   button on its own full-width row. Keep them side by side instead, and
+   make them a little bigger for fingers. */
+@media (max-width: 720px) {
+  .responsive-table td[data-label]:has(> .icon-action-btn + .icon-action-btn) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+  }
+  .responsive-table td[data-label]:has(> .icon-action-btn + .icon-action-btn)::before {
+    flex: 0 0 max(96px, 34%);
+    margin-right: calc(var(--s-3) - 4px);
+  }
+  .responsive-table td[data-label] > .icon-action-btn {
+    min-width: 40px;
+    min-height: 40px;
+  }
+}
+
+@media (max-width: 640px) {
+  /* PR workflow stepper: on a phone its seven steps wrapped onto two rows,
+     and the connector of the first step on the second row ran past the left
+     edge of the page. Stack the steps vertically instead, like the vendor
+     RFQ tracker. */
+  .workflow-stepper {
+    flex-direction: column;
+    flex-wrap: nowrap;
+    gap: 0;
+  }
+  .workflow-step {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex: none;
+    min-width: 0;
+    padding: 0 0 12px;
+  }
+  .workflow-step:last-of-type { padding-bottom: 0; }
+  .workflow-step::before {
+    top: -14px;
+    right: auto;
+    left: 8px;
+    width: 4px;
+    height: 18px;
+  }
+
+  /* RFQ filter chips: a pill shape split across two lines looked broken.
+     A rounded box that spans the row wraps cleanly. */
+  .rfq-mgmt-filter-group {
+    display: flex;
+    width: 100%;
+    border-radius: 14px;
+  }
+}

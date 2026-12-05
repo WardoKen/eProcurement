@@ -13,6 +13,8 @@ import './styles/screens-admin.css'
 import './styles/screens-supplier.css'
 import './styles/screens-enduser.css'
 import './styles/screens-public.css'
+// Phone fixes (Android and iOS); last so it can adjust the rules above.
+import './styles/mobile.css'
 import App from './App.jsx'
 
 createRoot(document.getElementById('root')).render(
