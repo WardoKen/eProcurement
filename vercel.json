@@ -5,6 +5,7 @@
   },
   "rewrites": [
     { "source": "/api/gemini/:path*", "destination": "/api/gemini?path=:path*" },
+    { "source": "/api/(.*)", "destination": "https://eprocure-backend-q509.onrender.com/api/$1" },
     { "source": "/(.*)", "destination": "/index.html" }
   ]
 }

@@ -231,9 +231,15 @@ only `vercel.json` and `backend/Procfile` are committed.
 
 - **Frontend - Vercel.** A standard Vite project (`npm run build`, output
   `dist/`). `vercel.json` sends every path to `index.html` so refreshing a
-  page or following an emailed link does not 404. Set `VITE_API_BASE_URL` to
-  the backend URL with no trailing slash; Vite bakes it in at build time, so
-  redeploy after changing it.
+  page or following an emailed link does not 404. It also forwards `/api/*`
+  to the Render backend, so set `VITE_API_BASE_URL` to the **Vercel URL
+  itself** (e.g. `https://e-procurement-opal.vercel.app`, no trailing slash),
+  not the Render URL. The browser then sees the session cookie as the
+  frontend's own; a cookie set straight by `onrender.com` is a third-party
+  cookie, which Safari (every iPhone browser), Firefox, Brave and private
+  windows block, so login would not stick there. Vite bakes the value in at
+  build time, so redeploy after changing it. If the backend URL changes,
+  update it in `vercel.json` too. Local development is unaffected.
 - **Backend - Render.** Root directory `backend/`, build command
   `pip install -r requirements.txt`, start command
   `python manage.py migrate && gunicorn eprocure.wsgi --bind 0.0.0.0:$PORT`
